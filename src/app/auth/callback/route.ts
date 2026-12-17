@@ -22,10 +22,7 @@ type StoredCookie = {
 export async function GET(request: NextRequest) {
   const url = request.nextUrl;
   const code = url.searchParams.get("code");
-  const destination =
-    url.searchParams.get("flow") === "recovery" || url.searchParams.get("type") === "recovery"
-      ? "/auth/reset"
-      : safeNextPath(url.searchParams.get("next"));
+  const destination = safeNextPath(url.searchParams.get("next"));
   const stored: StoredCookie[] = [];
   const headerBag: Record<string, string> = {};
   const { url: supabaseUrl, key } = requireSupabaseEnv();

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { isPublicPath, safeNextPath } from "@/domain/auth";
+import { isCompleteOtp, normalizeLoginEmail, otpDigits, otpSendError } from "@/domain/otp";
 import { monthGrid, weekDates } from "@/domain/calendar";
 import {
   appendMeal,
@@ -184,6 +185,18 @@ describe("calendar", () => {
     expect(grid.at(-1)?.at(-1)).toBe("2027-01-03");
     expect(grid.flat()).toContain("2026-12-01");
     expect(grid.flat()).toContain("2026-12-31");
+  });
+});
+
+describe("otp", () => {
+  test("keeps six digits and rejects a short code", () => {
+    expect(normalizeLoginEmail("  Cook@Example.com ")).toBe("cook@example.com");
+    expect(otpDigits("12a3-4567")).toBe("123456");
+    expect(isCompleteOtp("123456")).toBe(true);
+    expect(isCompleteOtp("12345")).toBe(false);
+    expect(isCompleteOtp("")).toBe(false);
+    expect(otpSendError("Signups not allowed for otp")).toBe("That email is not on the invite list.");
+    expect(otpSendError("Email rate limit exceeded")).toMatch(/Too many codes/);
   });
 });
 
