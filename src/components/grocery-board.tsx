@@ -245,7 +245,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
           <p className="text-sm">
             Ordered closes this list. Items you did not hold stay as purchased. Held items move to the next list.
           </p>
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             <button
               type="button"
               className={orderedButton}
