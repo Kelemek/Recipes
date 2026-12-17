@@ -265,14 +265,17 @@ function TrayCard({ card }: { card: RecipeCard }) {
     <article
       ref={draggable.setNodeRef}
       style={dragSourceStyle(draggable.isDragging)}
-      className="overflow-hidden rounded-lg border border-ink/10 bg-white"
+      className="relative overflow-hidden rounded-lg border border-ink/10 bg-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tomato"
       {...draggable.listeners}
       {...draggable.attributes}
     >
       <RecipePhoto title={card.title} photoPath={card.photoPath} className="h-28" />
       <div className="p-3">
         <h3 className="text-lg leading-tight">
-          <Link href={`/recipes/${card.id}`} className="hover:text-tomato">
+          <Link
+            href={`/recipes/${card.id}`}
+            className="hover:text-tomato after:absolute after:inset-0 after:z-10 focus-visible:outline-hidden"
+          >
             {card.title}
           </Link>
         </h3>
