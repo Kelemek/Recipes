@@ -19,7 +19,7 @@ import {
 } from "@/domain/meals";
 import { recipePhotoRewrite } from "@/domain/photos";
 import type { RecipeCard } from "@/domain/recipes";
-import { filtersFromSearchParams, mergeSearchHits, planSearch } from "@/domain/search";
+import { filtersFromSearchParams, mergeSearchHits, planSearch, searchHref } from "@/domain/search";
 
 function entry(partial: Pick<MealEntry, "id" | "planDate" | "mealType" | "sortOrder"> & Partial<MealEntry>): MealEntry {
   return {
@@ -59,6 +59,21 @@ describe("filtersFromSearchParams", () => {
     });
     expect(filtersFromSearchParams({ m: ["hide", "show"] }).hideMushrooms).toBe(true);
     expect(filtersFromSearchParams({ m: ["show"] }).hideMushrooms).toBe(false);
+  });
+});
+
+describe("searchHref", () => {
+  test("keeps a blank browse on the path and writes the active filters", () => {
+    expect(searchHref("/", { query: "  ", course: null, hideMushrooms: true })).toBe("/");
+    expect(searchHref("/", { query: "chicken", course: "Soup", hideMushrooms: false })).toBe(
+      "/?q=chicken&c=Soup&m=show",
+    );
+    expect(
+      searchHref("/plan", { query: "chicken", course: null, hideMushrooms: true }, [
+        { name: "anchor", value: "2026-12-14" },
+        { name: "view", value: "week" },
+      ]),
+    ).toBe("/plan?anchor=2026-12-14&view=week&q=chicken");
   });
 });
 

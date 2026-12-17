@@ -71,6 +71,23 @@ export function planSearch(filters: SearchFilters): SearchPlan {
   };
 }
 
+export function searchHref(
+  pathname: string,
+  filters: SearchFilters,
+  extra?: readonly { name: string; value: string }[],
+): string {
+  const params = new URLSearchParams();
+  for (const field of extra ?? []) {
+    if (field.value !== "") params.set(field.name, field.value);
+  }
+  const query = filters.query.trim();
+  if (query !== "") params.set("q", query);
+  if (filters.course !== null && filters.course !== "") params.set("c", filters.course);
+  if (!filters.hideMushrooms) params.set("m", "show");
+  const search = params.toString();
+  return search === "" ? pathname : `${pathname}?${search}`;
+}
+
 export function mergeSearchHits(legs: readonly (readonly RecipeCard[])[]): RecipeCard[] {
   const seen = new Set<string>();
   const merged: RecipeCard[] = [];
