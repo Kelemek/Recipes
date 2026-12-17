@@ -12,6 +12,7 @@ import {
 import { monthGrid, weekDates } from "@/domain/calendar";
 import {
   appendMeal,
+  dragSourceStyle,
   editMeal,
   moveMeal,
   removeMeal,
@@ -173,9 +174,15 @@ describe("meals", () => {
     ).toEqual({ ok: false, reason: "empty-title" });
     expect(moveMeal([lunch], lunch.id, lunch.planDate, "lunch")).toEqual({ ok: true, change: { kind: "noop" } });
     expect(moveMeal([lunch], "missing", "2026-12-15", "dinner")).toEqual({ ok: false, reason: "missing" });
-    expect(moveMeal([lunch, dinner], lunch.id, dinner.planDate, "dinner")).toMatchObject({
+    expect(moveMeal([lunch, dinner], lunch.id, dinner.planDate, "dinner")).toEqual({
       ok: true,
-      change: { kind: "move", id: lunch.id, sortOrder: 5 },
+      change: {
+        kind: "move",
+        id: lunch.id,
+        planDate: dinner.planDate,
+        mealType: "dinner",
+        sortOrder: 5,
+      },
     });
   });
 
@@ -188,6 +195,11 @@ describe("meals", () => {
     expect(editMeal([], lunch.id, "Chili", "")).toEqual({ ok: false, reason: "missing" });
     expect(removeMeal([lunch], lunch.id)).toEqual({ ok: true, change: { kind: "remove", id: lunch.id } });
     expect(removeMeal([lunch], "missing")).toEqual({ ok: false, reason: "missing" });
+  });
+
+  test("hides the source meal while the drag overlay is showing", () => {
+    expect(dragSourceStyle(true)).toEqual({ opacity: 0 });
+    expect(dragSourceStyle(false)).toBeUndefined();
   });
 });
 

@@ -6,9 +6,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
 import { isIsoDate, longDate, type PlanView } from "@/domain/calendar";
-import { planFailure, type MealEntry, type MealType } from "@/domain/meals";
+import { dragSourceStyle, planFailure, type MealEntry, type MealType } from "@/domain/meals";
 import type { RecipeCard } from "@/domain/recipes";
 import { RecipePhoto } from "@/components/recipe-photo";
 import { RemoveMealButton } from "@/components/remove-meal-button";
@@ -206,11 +205,10 @@ function MealSlot({
 
 function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
   const draggable = useDraggable({ id: `entry:${entry.id}` });
-  const style = { transform: CSS.Translate.toString(draggable.transform) };
   return (
     <div
       ref={draggable.setNodeRef}
-      style={style}
+      style={dragSourceStyle(draggable.isDragging)}
       className="grid gap-1 rounded bg-white px-2 py-1 text-sm"
       {...draggable.listeners}
       {...draggable.attributes}
@@ -235,11 +233,10 @@ function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
 
 function TrayCard({ card }: { card: RecipeCard }) {
   const draggable = useDraggable({ id: `recipe:${card.id}` });
-  const style = { transform: CSS.Translate.toString(draggable.transform) };
   return (
     <article
       ref={draggable.setNodeRef}
-      style={style}
+      style={dragSourceStyle(draggable.isDragging)}
       className="overflow-hidden rounded-lg border border-ink/10 bg-white"
       {...draggable.listeners}
       {...draggable.attributes}

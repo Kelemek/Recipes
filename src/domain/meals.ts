@@ -132,6 +132,11 @@ export function removeMeal(entries: readonly MealEntry[], id: string): PlanResul
   return { ok: true, change: { kind: "remove", id } };
 }
 
+export function dragSourceStyle(isDragging: boolean): { opacity: 0 } | undefined {
+  if (!isDragging) return undefined;
+  return { opacity: 0 };
+}
+
 export function planFailure(reason: "empty-title" | "missing"): string {
   switch (reason) {
     case "empty-title":
