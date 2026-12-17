@@ -19,7 +19,9 @@ import {
 } from "@/domain/meals";
 import { recipePhotoRewrite } from "@/domain/photos";
 import type { RecipeCard } from "@/domain/recipes";
-import { filtersFromSearchParams, mergeSearchHits, planSearch } from "@/domain/search";
+import { mealPlanHref } from "@/domain/plan-url";
+import { kitchenSection } from "@/domain/sections";
+import { filtersFromSearchParams, mergeSearchHits, planSearch, searchHref } from "@/domain/search";
 
 function entry(partial: Pick<MealEntry, "id" | "planDate" | "mealType" | "sortOrder"> & Partial<MealEntry>): MealEntry {
   return {
@@ -59,6 +61,21 @@ describe("filtersFromSearchParams", () => {
     });
     expect(filtersFromSearchParams({ m: ["hide", "show"] }).hideMushrooms).toBe(true);
     expect(filtersFromSearchParams({ m: ["show"] }).hideMushrooms).toBe(false);
+  });
+});
+
+describe("searchHref", () => {
+  test("keeps a blank browse on the path and writes the active filters", () => {
+    expect(searchHref("/", { query: "  ", course: null, hideMushrooms: true })).toBe("/");
+    expect(searchHref("/", { query: "chicken", course: "Soup", hideMushrooms: false })).toBe(
+      "/?q=chicken&c=Soup&m=show",
+    );
+    expect(
+      searchHref("/plan", { query: "chicken", course: null, hideMushrooms: true }, [
+        { name: "anchor", value: "2026-12-14" },
+        { name: "view", value: "week" },
+      ]),
+    ).toBe("/plan?anchor=2026-12-14&view=week&q=chicken");
   });
 });
 
@@ -227,6 +244,22 @@ describe("session cookies", () => {
         ["sb-ref-auth-token"],
       ),
     ).toEqual([{ name: "sb-ref-auth-token.1", value: "chunk" }]);
+  });
+});
+
+describe("kitchen sections", () => {
+  test("treats the meal plan as its own section and everything else as recipes", () => {
+    expect(kitchenSection("/")).toBe("recipes");
+    expect(kitchenSection("/recipes/7b0e6b4a-6d2e-4d1a-9c1a-2f5c8a1b0d11")).toBe("recipes");
+    expect(kitchenSection("/plan")).toBe("plan");
+    expect(kitchenSection("/plan/week")).toBe("plan");
+    expect(kitchenSection("/planning")).toBe("recipes");
+  });
+
+  test("opens this week when today is known", () => {
+    expect(mealPlanHref(null)).toBe("/plan");
+    expect(mealPlanHref("")).toBe("/plan");
+    expect(mealPlanHref("2026-12-16")).toBe("/plan?anchor=2026-12-16&view=week");
   });
 });
 

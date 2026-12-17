@@ -27,7 +27,7 @@ export default async function RecipesPage({
       {cards.length === 0 && message === null ? (
         <p>
           {plan.kind === "search"
-            ? "No recipes matched. Change the word or turn off Hide mushrooms."
+            ? "No recipes matched."
             : "Nothing is in this course."}
         </p>
       ) : (

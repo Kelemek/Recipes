@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fraunces, Source_Sans_3 } from "next/font/google";
 import { Header } from "@/components/header";
 import { hasSession } from "@/server/session";
@@ -21,13 +21,23 @@ export const metadata: Metadata = {
   description: "Family recipe search and meal planner.",
 };
 
+export const viewport: Viewport = {
+  viewportFit: "cover",
+};
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const signedIn = await hasSession();
   return (
     <html lang="en" className={`${fraunces.variable} ${sourceSans.variable}`}>
       <body className="flex min-h-screen flex-col bg-paper font-sans text-ink antialiased">
         {signedIn ? <Header /> : null}
-        <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6">{children}</div>
+        <div
+          className={`mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-6 ${
+            signedIn ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-6" : "pb-6"
+          }`}
+        >
+          {children}
+        </div>
       </body>
     </html>
   );

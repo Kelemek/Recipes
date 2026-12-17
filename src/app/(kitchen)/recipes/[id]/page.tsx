@@ -3,6 +3,7 @@ import { longDate, utcIsoDate } from "@/domain/calendar";
 import { isUuid, type Nutrition, type RecipeDetail } from "@/domain/recipes";
 import { AddToPlanForm } from "@/components/add-to-plan-form";
 import { RecipePhoto } from "@/components/recipe-photo";
+import { RemoveMealButton } from "@/components/remove-meal-button";
 import { getRecipe, listUpcomingMeals } from "@/server/queries";
 
 const NUTRITION_LABELS: Record<keyof Nutrition, string> = {
@@ -67,9 +68,12 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
         {upcoming.length === 0 ? <p>Nothing planned yet.</p> : null}
         <ul className="grid gap-2">
           {upcoming.map((entry) => (
-            <li key={entry.id}>
-              {longDate(entry.planDate)}, {entry.mealType === "lunch" ? "Lunch" : "Dinner"}
-              {entry.notes !== "" ? ` (${entry.notes})` : ""}
+            <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                {longDate(entry.planDate)}, {entry.mealType === "lunch" ? "Lunch" : "Dinner"}
+                {entry.notes !== "" ? ` (${entry.notes})` : ""}
+              </span>
+              <RemoveMealButton id={entry.id} title={entry.title} />
             </li>
           ))}
         </ul>

@@ -11,6 +11,7 @@ import { isIsoDate, longDate, type PlanView } from "@/domain/calendar";
 import { planFailure, type MealEntry, type MealType } from "@/domain/meals";
 import type { RecipeCard } from "@/domain/recipes";
 import { RecipePhoto } from "@/components/recipe-photo";
+import { RemoveMealButton } from "@/components/remove-meal-button";
 import { SlotSheet } from "@/components/slot-sheet";
 import { useLocalToday } from "@/components/use-local-today";
 import { moveEntry, placeRecipe } from "@/server/actions";
@@ -88,7 +89,7 @@ export function PlanBoard({
           {tray.length === 0 ? (
             <p>
               {searched
-                ? "No recipes matched. Change the word or turn off Hide mushrooms."
+                ? "No recipes matched."
                 : "Search for a recipe, then drag it onto lunch or dinner."}
             </p>
           ) : (
@@ -206,33 +207,29 @@ function MealSlot({
 function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
   const draggable = useDraggable({ id: `entry:${entry.id}` });
   const style = { transform: CSS.Translate.toString(draggable.transform) };
-  if (entry.recipeId) {
-    return (
-      <div
-        ref={draggable.setNodeRef}
-        style={style}
-        className="rounded bg-white px-2 py-1 text-sm"
-        {...draggable.listeners}
-        {...draggable.attributes}
-      >
-        <Link href={`/recipes/${entry.recipeId}`} className="hover:text-tomato">
-          {entry.title}
-        </Link>
-      </div>
-    );
-  }
   return (
-    <button
-      type="button"
+    <div
       ref={draggable.setNodeRef}
       style={style}
-      className="rounded bg-white px-2 py-1 text-left text-sm"
-      onClick={onOpen}
+      className="grid gap-1 rounded bg-white px-2 py-1 text-sm"
       {...draggable.listeners}
       {...draggable.attributes}
     >
-      {entry.title}
-    </button>
+      {entry.recipeId ? (
+        <Link href={`/recipes/${entry.recipeId}`} className="hover:text-tomato">
+          {entry.title}
+        </Link>
+      ) : (
+        <button type="button" className="text-left" onClick={onOpen}>
+          {entry.title}
+        </button>
+      )}
+      <RemoveMealButton
+        id={entry.id}
+        title={entry.title}
+        className="justify-self-start text-xs text-tomato underline disabled:opacity-60"
+      />
+    </div>
   );
 }
 
