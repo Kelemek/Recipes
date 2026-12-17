@@ -19,6 +19,9 @@ export function Header() {
               Recipes
             </Link>
             <MealPlanLink className={linkClass} />
+            <Link href="/grocery" className={linkClass}>
+              Grocery list
+            </Link>
           </nav>
           <form action={signOut} className="ml-auto">
             <button

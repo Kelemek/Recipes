@@ -17,12 +17,15 @@ export function MobileNav() {
       aria-label="Sections"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-ink/15 bg-paper md:hidden"
     >
-      <div className="mx-auto grid w-full max-w-5xl grid-cols-2 pb-[env(safe-area-inset-bottom)]">
+      <div className="mx-auto grid w-full max-w-5xl grid-cols-3 pb-[env(safe-area-inset-bottom)]">
         <Tab href="/" label="Recipes" current={section === "recipes"}>
           <RecipesIcon />
         </Tab>
         <Tab href={planHref} label="Meal plan" current={section === "plan"}>
           <PlanIcon />
+        </Tab>
+        <Tab href="/grocery" label="Grocery list" current={section === "grocery"}>
+          <GroceryIcon />
         </Tab>
       </div>
     </nav>
@@ -49,7 +52,7 @@ function Tab({
       }`}
     >
       {children}
-      {label}
+      <span className="max-w-full text-center leading-tight">{label}</span>
     </Link>
   );
 }
@@ -66,6 +69,27 @@ function RecipesIcon() {
       />
       <path
         d="M8 8.5h6M8 12h6M8 15.5h4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function GroceryIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6">
+      <path
+        d="M6.5 8.5h11l-.9 11H7.4l-.9-11Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 8.5V7a3 3 0 0 1 6 0v1.5"
         fill="none"
         stroke="currentColor"
         strokeWidth="1.75"

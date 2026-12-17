@@ -2,11 +2,21 @@ import { createClient } from "@/server/supabase";
 import { SEARCH_LEG_LIMIT, SEARCH_PAGE_LIMIT, mergeSearchHits, planSearch, type SearchFilters } from "@/domain/search";
 import { isUuid, parseRecipeCards, parseRecipeDetail, type RecipeCard, type RecipeDetail } from "@/domain/recipes";
 import { parseMealEntries, parseMealEntry, type MealEntry, type MealType } from "@/domain/meals";
+import {
+  groceryNamesFromRows,
+  parseGroceryItems,
+  parseGroceryList,
+  suggestGroceryNames,
+  type GroceryItem,
+  type GroceryList,
+} from "@/domain/grocery";
 
 const CARD_COLUMNS = "id, title, course, photo_path, total_time, has_mushrooms";
 const DETAIL_COLUMNS =
   "id, title, course, photo_path, total_time, has_mushrooms, cuisine, main_ingredient, description, source, url, url_host, prep_time, cook_time, servings, yield, ingredients, directions, tags, rating, nutrition";
 const MEAL_COLUMNS = "id, plan_date, meal_type, recipe_id, title, notes, sort_order";
+const GROCERY_LIST_COLUMNS = "id, status";
+const GROCERY_ITEM_COLUMNS = "id, list_id, name, held, requested_by, requested_label";
 
 async function rows(result: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<RecipeCard[]> {
   const { data, error } = await result;
@@ -97,6 +107,45 @@ export async function getMeal(id: string): Promise<MealEntry | null> {
   const { data, error } = await supabase.from("meal_plan_entries").select(MEAL_COLUMNS).eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);
   return parseMealEntry(data);
+}
+
+export async function getOpenGroceryList(): Promise<GroceryList | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("grocery_lists")
+    .select(GROCERY_LIST_COLUMNS)
+    .eq("status", "open")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (data === null) return null;
+  const list = parseGroceryList(data);
+  if (!list) throw new Error("Unexpected grocery list.");
+  return list;
+}
+
+export async function listGroceryItems(listId: string): Promise<GroceryItem[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("grocery_list_items")
+    .select(GROCERY_ITEM_COLUMNS)
+    .eq("list_id", listId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) throw new Error(error.message);
+  const items = parseGroceryItems(data);
+  if (!items) throw new Error("Unexpected grocery items.");
+  return items;
+}
+
+export async function listGrocerySuggestions(): Promise<string[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("grocery_list_items")
+    .select("name")
+    .order("created_at", { ascending: false })
+    .limit(400);
+  if (error) throw new Error(error.message);
+  return suggestGroceryNames(groceryNamesFromRows(data), "", 40);
 }
 
 export async function listUpcomingMeals(recipeId: string, fromDate: string): Promise<MealEntry[]> {
