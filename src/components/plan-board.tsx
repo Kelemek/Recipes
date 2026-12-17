@@ -1,0 +1,297 @@
+"use client";
+
+/* eslint-disable react-hooks/refs -- @dnd-kit exposes callback refs on the drag bindings */
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { CSS } from "@dnd-kit/utilities";
+import { isIsoDate, longDate, type PlanView } from "@/domain/calendar";
+import { planFailure, type MealEntry, type MealType } from "@/domain/meals";
+import type { RecipeCard } from "@/domain/recipes";
+import { RecipePhoto } from "@/components/recipe-photo";
+import { SlotSheet } from "@/components/slot-sheet";
+import { useLocalToday } from "@/components/use-local-today";
+import { moveEntry, placeRecipe } from "@/server/actions";
+
+const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export function PlanBoard({
+  anchor,
+  view,
+  weeks,
+  entries,
+  tray,
+  searched,
+}: {
+  anchor: string;
+  view: PlanView;
+  weeks: string[][];
+  entries: MealEntry[];
+  tray: RecipeCard[];
+  searched: boolean;
+}) {
+  const router = useRouter();
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
+  const today = useLocalToday();
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [slot, setSlot] = useState<{ planDate: string; mealType: MealType } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  function openSlot(planDate: string, mealType: MealType) {
+    setSlot({ planDate, mealType });
+  }
+
+  async function onDragEnd(event: DragEndEvent) {
+    setActiveId(null);
+    if (event.over === null) return;
+    const target = parseSlot(String(event.over.id));
+    const drag = parseDrag(String(event.active.id));
+    if (!target || !drag) return;
+    try {
+      const result =
+        drag.kind === "recipe"
+          ? await placeRecipe({ planDate: target.planDate, mealType: target.mealType, recipeId: drag.recipeId })
+          : await moveEntry({ id: drag.entryId, planDate: target.planDate, mealType: target.mealType });
+      if (!result.ok) {
+        setMessage(planFailure(result.reason));
+        return;
+      }
+      if (result.change.kind === "noop") return;
+      setMessage(null);
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save that meal.");
+    }
+  }
+
+  const slotEntries = slot
+    ? entries
+        .filter((entry) => entry.planDate === slot.planDate && entry.mealType === slot.mealType)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+    : [];
+
+  return (
+    <DndContext
+      sensors={sensors}
+      onDragStart={(event: DragStartEvent) => setActiveId(String(event.active.id))}
+      onDragEnd={(event) => {
+        void onDragEnd(event);
+      }}
+      onDragCancel={() => setActiveId(null)}
+    >
+      <div className="grid gap-6">
+        {message ? <p role="status">{message}</p> : null}
+        <section className="grid gap-3">
+          <h2 className="text-2xl">Search tray</h2>
+          {tray.length === 0 ? (
+            <p>
+              {searched
+                ? "No recipes matched. Change the word or turn off Hide mushrooms."
+                : "Search for a recipe, then drag it onto lunch or dinner."}
+            </p>
+          ) : (
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {tray.map((card) => (
+                <li key={card.id}>
+                  <TrayCard card={card} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        {view === "month" ? (
+          <div className="grid grid-cols-7 gap-1 text-center text-sm font-semibold">
+            {WEEKDAY_LABELS.map((label) => (
+              <div key={label}>{label}</div>
+            ))}
+          </div>
+        ) : null}
+        <div className="grid gap-3">
+          {weeks.map((week) => (
+            <div key={week.join("-")} className={view === "month" ? "grid grid-cols-7 gap-1" : "grid gap-3 lg:grid-cols-7"}>
+              {week.map((iso) => (
+                <DayColumn
+                  key={iso}
+                  iso={iso}
+                  view={view}
+                  inMonth={iso.slice(0, 7) === anchor.slice(0, 7)}
+                  today={today === iso}
+                  entries={entries}
+                  onOpen={openSlot}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <DragOverlay>
+        {activeId ? <div className="rounded-md bg-white px-3 py-2 shadow-lg">{dragTitle(activeId, entries, tray)}</div> : null}
+      </DragOverlay>
+      <SlotSheet slot={slot} entries={slotEntries} onClose={() => setSlot(null)} />
+    </DndContext>
+  );
+}
+
+function DayColumn({
+  iso,
+  view,
+  inMonth,
+  today,
+  entries,
+  onOpen,
+}: {
+  iso: string;
+  view: PlanView;
+  inMonth: boolean;
+  today: boolean;
+  entries: MealEntry[];
+  onOpen: (planDate: string, mealType: MealType) => void;
+}) {
+  const day = Number(iso.slice(8, 10));
+  return (
+    <section className={`rounded-lg border border-ink/10 bg-white/70 p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}>
+      <h3 className={view === "week" ? "text-lg" : "text-sm"}>
+        {view === "week" ? longDate(iso) : day}
+      </h3>
+      <MealSlot date={iso} mealType="lunch" entries={entries} onOpen={onOpen} compact={view === "month"} />
+      <MealSlot date={iso} mealType="dinner" entries={entries} onOpen={onOpen} compact={view === "month"} />
+    </section>
+  );
+}
+
+function MealSlot({
+  date,
+  mealType,
+  entries,
+  onOpen,
+  compact,
+}: {
+  date: string;
+  mealType: MealType;
+  entries: MealEntry[];
+  onOpen: (planDate: string, mealType: MealType) => void;
+  compact: boolean;
+}) {
+  const droppable = useDroppable({ id: `slot:${date}:${mealType}` });
+  const slotEntries = entries
+    .filter((entry) => entry.planDate === date && entry.mealType === mealType)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const label = mealType === "lunch" ? "Lunch" : "Dinner";
+  return (
+    <div ref={droppable.setNodeRef} className={`mt-2 min-h-16 rounded-md p-1 ${droppable.isOver ? "bg-green/15" : "bg-paper"}`}>
+      <div className="mb-1 flex items-center justify-between gap-1">
+        <p className="text-xs font-semibold uppercase tracking-wide">{label}</p>
+        <button
+          type="button"
+          className="text-sm text-tomato underline"
+          aria-label={`Open ${longDate(date)} ${label}`}
+          onClick={() => onOpen(date, mealType)}
+        >
+          {compact ? "Open" : `Open ${label}`}
+        </button>
+      </div>
+      <ul className="grid gap-1">
+        {slotEntries.map((entry) => (
+          <li key={entry.id}>
+            <PlanChip entry={entry} onOpen={() => onOpen(date, mealType)} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
+  const draggable = useDraggable({ id: `entry:${entry.id}` });
+  const style = { transform: CSS.Translate.toString(draggable.transform) };
+  if (entry.recipeId) {
+    return (
+      <div
+        ref={draggable.setNodeRef}
+        style={style}
+        className="rounded bg-white px-2 py-1 text-sm"
+        {...draggable.listeners}
+        {...draggable.attributes}
+      >
+        <Link href={`/recipes/${entry.recipeId}`} className="hover:text-tomato">
+          {entry.title}
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      ref={draggable.setNodeRef}
+      style={style}
+      className="rounded bg-white px-2 py-1 text-left text-sm"
+      onClick={onOpen}
+      {...draggable.listeners}
+      {...draggable.attributes}
+    >
+      {entry.title}
+    </button>
+  );
+}
+
+function TrayCard({ card }: { card: RecipeCard }) {
+  const draggable = useDraggable({ id: `recipe:${card.id}` });
+  const style = { transform: CSS.Translate.toString(draggable.transform) };
+  return (
+    <article
+      ref={draggable.setNodeRef}
+      style={style}
+      className="overflow-hidden rounded-lg border border-ink/10 bg-white"
+      {...draggable.listeners}
+      {...draggable.attributes}
+    >
+      <RecipePhoto title={card.title} photoPath={card.photoPath} className="h-28" />
+      <div className="p-3">
+        <h3 className="text-lg leading-tight">
+          <Link href={`/recipes/${card.id}`} className="hover:text-tomato">
+            {card.title}
+          </Link>
+        </h3>
+        <p className="text-sm text-ink/80">{card.course ?? "No course"}</p>
+      </div>
+    </article>
+  );
+}
+
+function parseDrag(id: string): { kind: "recipe"; recipeId: string } | { kind: "entry"; entryId: string } | null {
+  if (id.startsWith("recipe:")) {
+    const recipeId = id.slice("recipe:".length);
+    return recipeId === "" ? null : { kind: "recipe", recipeId };
+  }
+  if (id.startsWith("entry:")) {
+    const entryId = id.slice("entry:".length);
+    return entryId === "" ? null : { kind: "entry", entryId };
+  }
+  return null;
+}
+
+function parseSlot(id: string): { planDate: string; mealType: MealType } | null {
+  const match = /^slot:(\d{4}-\d{2}-\d{2}):(lunch|dinner)$/.exec(id);
+  if (!match) return null;
+  const planDate = match[1];
+  const meal = match[2];
+  if (!planDate || (meal !== "lunch" && meal !== "dinner") || !isIsoDate(planDate)) return null;
+  return { planDate, mealType: meal };
+}
+
+function dragTitle(id: string, entries: MealEntry[], tray: RecipeCard[]): string {
+  const drag = parseDrag(id);
+  if (!drag) return "Meal";
+  switch (drag.kind) {
+    case "recipe":
+      return tray.find((card) => card.id === drag.recipeId)?.title ?? "Recipe";
+    case "entry":
+      return entries.find((entry) => entry.id === drag.entryId)?.title ?? "Meal";
+    default: {
+      const unreachable: never = drag;
+      return unreachable;
+    }
+  }
+}

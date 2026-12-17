@@ -1,0 +1,170 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { isIsoDate } from "@/domain/calendar";
+import {
+  appendMeal,
+  editMeal,
+  isMealType,
+  moveMeal,
+  removeMeal,
+  type MealChange,
+  type PlanResult,
+} from "@/domain/meals";
+import type { RecipeCard } from "@/domain/recipes";
+import type { SearchFilters } from "@/domain/search";
+import { getMeal, getRecipe, listSlot, searchRecipeCards } from "@/server/queries";
+import { currentUserId } from "@/server/session";
+import { createClient } from "@/server/supabase";
+
+export async function searchRecipes(filters: SearchFilters): Promise<RecipeCard[]> {
+  const query = typeof filters.query === "string" ? filters.query.trim() : "";
+  const course = typeof filters.course === "string" && filters.course.trim() !== "" ? filters.course.trim() : null;
+  return searchRecipeCards({
+    query,
+    course,
+    hideMushrooms: filters.hideMushrooms !== false,
+  });
+}
+
+export async function placeRecipe(input: {
+  planDate: string;
+  mealType: string;
+  recipeId: string;
+  notes?: string;
+}): Promise<PlanResult> {
+  if (!isIsoDate(input.planDate) || !isMealType(input.mealType)) return { ok: false, reason: "missing" };
+  const recipe = await getRecipe(input.recipeId);
+  if (!recipe) return { ok: false, reason: "missing" };
+  const slot = await listSlot(input.planDate, input.mealType);
+  const result = appendMeal(slot, {
+    kind: "recipe",
+    planDate: input.planDate,
+    mealType: input.mealType,
+    recipeId: recipe.id,
+    title: recipe.title,
+    notes: typeof input.notes === "string" ? input.notes : "",
+  });
+  return commit(result, recipe.id);
+}
+
+export async function placeNote(input: {
+  planDate: string;
+  mealType: string;
+  title: string;
+  notes: string;
+}): Promise<PlanResult> {
+  if (!isIsoDate(input.planDate) || !isMealType(input.mealType)) return { ok: false, reason: "missing" };
+  const slot = await listSlot(input.planDate, input.mealType);
+  const result = appendMeal(slot, {
+    kind: "note",
+    planDate: input.planDate,
+    mealType: input.mealType,
+    title: input.title,
+    notes: input.notes,
+  });
+  return commit(result, null);
+}
+
+export async function moveEntry(input: { id: string; planDate: string; mealType: string }): Promise<PlanResult> {
+  if (!isIsoDate(input.planDate) || !isMealType(input.mealType)) return { ok: false, reason: "missing" };
+  const current = await getMeal(input.id);
+  const slot = await listSlot(input.planDate, input.mealType);
+  const entries = current && !slot.some((entry) => entry.id === current.id) ? [...slot, current] : slot;
+  const result = moveMeal(entries, input.id, input.planDate, input.mealType);
+  return commit(result, current?.recipeId ?? null);
+}
+
+export async function editEntry(input: { id: string; title: string; notes: string }): Promise<PlanResult> {
+  const current = await getMeal(input.id);
+  const result = editMeal(current ? [current] : [], input.id, input.title, input.notes);
+  return commit(result, current?.recipeId ?? null);
+}
+
+export async function removeEntry(input: { id: string }): Promise<PlanResult> {
+  const current = await getMeal(input.id);
+  const result = removeMeal(current ? [current] : [], input.id);
+  return commit(result, current?.recipeId ?? null);
+}
+
+export async function addRecipeToPlan(_previous: PlanResult | null, formData: FormData): Promise<PlanResult> {
+  const recipeId = formString(formData, "recipeId");
+  const planDate = formString(formData, "planDate");
+  const mealType = formString(formData, "mealType");
+  const notes = formString(formData, "notes");
+  return placeRecipe({ recipeId, planDate, mealType, notes });
+}
+
+export async function signOut(): Promise<void> {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/login");
+}
+
+function formString(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+}
+
+async function commit(result: PlanResult, recipeId: string | null): Promise<PlanResult> {
+  if (!result.ok || result.change.kind === "noop") return result;
+  await persist(result.change);
+  revalidatePath("/plan");
+  if (recipeId) revalidatePath(`/recipes/${recipeId}`);
+  return result;
+}
+
+async function persist(change: MealChange): Promise<void> {
+  const supabase = await createClient();
+  const userId = await currentUserId();
+  switch (change.kind) {
+    case "noop":
+      return;
+    case "insert": {
+      const { error } = await supabase.from("meal_plan_entries").insert({
+        plan_date: change.planDate,
+        meal_type: change.mealType,
+        recipe_id: change.recipeId,
+        title: change.title,
+        notes: change.notes === "" ? null : change.notes,
+        sort_order: change.sortOrder,
+        created_by: userId,
+      });
+      if (error) throw new Error(error.message);
+      return;
+    }
+    case "move": {
+      const { error } = await supabase
+        .from("meal_plan_entries")
+        .update({
+          plan_date: change.planDate,
+          meal_type: change.mealType,
+          sort_order: change.sortOrder,
+        })
+        .eq("id", change.id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    case "edit": {
+      const { error } = await supabase
+        .from("meal_plan_entries")
+        .update({
+          title: change.title,
+          notes: change.notes === "" ? null : change.notes,
+        })
+        .eq("id", change.id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    case "remove": {
+      const { error } = await supabase.from("meal_plan_entries").delete().eq("id", change.id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    default: {
+      const unreachable: never = change;
+      throw new Error(unreachable);
+    }
+  }
+}

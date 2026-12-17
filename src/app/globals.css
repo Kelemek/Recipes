@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-paper: #f6f1e7;
+  --color-ink: #2c2416;
+  --color-tomato: #9c3b2e;
+  --color-green: #2f5d50;
+  --font-sans: var(--font-source-sans), "Source Sans 3", sans-serif;
+  --font-display: var(--font-fraunces), Georgia, serif;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: #f6f1e7;
+  color: #2c2416;
+  font-family: var(--font-sans), "Source Sans 3", sans-serif;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display), Georgia, serif;
+  }
+
+  label {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="date"],
+  input[type="search"],
+  select,
+  textarea {
+    width: 100%;
+    border: 1px solid rgb(44 36 22 / 0.2);
+    border-radius: 0.5rem;
+    background: #fffaf3;
+    padding: 0.55rem 0.75rem;
+  }
+
+  textarea {
+    min-height: 5rem;
+  }
+}
+
+dialog {
+  width: min(36rem, calc(100% - 2rem));
+  margin: auto;
+  border: 1px solid rgb(44 36 22 / 0.15);
+  border-radius: 0.75rem;
+  background: #f6f1e7;
+  color: #2c2416;
+  padding: 1.25rem;
+}
+
+dialog::backdrop {
+  background: rgb(44 36 22 / 0.4);
+}
