@@ -99,18 +99,13 @@ function metaLine(recipe: RecipeDetail): string {
 
 function SourceLine({ recipe }: { recipe: RecipeDetail }) {
   const sourceUrl = httpUrl(recipe.sourceUrl);
-  const notionUrl = httpUrl(recipe.notionPageUrl);
+  if (!recipe.source && !sourceUrl) return null;
   return (
     <p className="flex flex-wrap gap-3">
       {recipe.source ? <span>{recipe.source}</span> : null}
       {sourceUrl ? (
         <a href={sourceUrl} className="text-tomato underline" target="_blank" rel="noreferrer">
           {recipe.urlHost ?? "Source"}
-        </a>
-      ) : null}
-      {notionUrl ? (
-        <a href={notionUrl} className="text-tomato underline" target="_blank" rel="noreferrer">
-          Open in Notion
         </a>
       ) : null}
     </p>
