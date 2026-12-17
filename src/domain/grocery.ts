@@ -99,13 +99,6 @@ export function suggestGroceryNames(names: readonly string[], query: string, lim
   return matches;
 }
 
-export function groceryCopyText(items: readonly GroceryItem[]): string {
-  return items
-    .filter((item) => !item.held)
-    .map((item) => item.name)
-    .join("\n");
-}
-
 export function setGroceryHeld(
   items: readonly GroceryItem[],
   id: string,
