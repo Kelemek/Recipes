@@ -34,7 +34,6 @@ export type RecipeDetail = RecipeCard & {
   tags: string[];
   rating: number | null;
   nutrition: Nutrition | null;
-  notionPageUrl: string | null;
 };
 
 export function isUuid(value: string): boolean {
@@ -149,6 +148,5 @@ export function parseRecipeDetail(value: unknown): RecipeDetail | null {
     tags: readTags(value.tags),
     rating: readMinutes(value.rating),
     nutrition: parseNutrition(value.nutrition),
-    notionPageUrl: blankToNull(readString(value, "notion_page_url")),
   };
 }

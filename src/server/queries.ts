@@ -5,7 +5,7 @@ import { parseMealEntries, parseMealEntry, type MealEntry, type MealType } from 
 
 const CARD_COLUMNS = "id, title, course, photo_path, total_time, has_mushrooms";
 const DETAIL_COLUMNS =
-  "id, title, course, photo_path, total_time, has_mushrooms, cuisine, main_ingredient, description, source, url, url_host, prep_time, cook_time, servings, yield, ingredients, directions, tags, rating, nutrition, notion_page_url";
+  "id, title, course, photo_path, total_time, has_mushrooms, cuisine, main_ingredient, description, source, url, url_host, prep_time, cook_time, servings, yield, ingredients, directions, tags, rating, nutrition";
 const MEAL_COLUMNS = "id, plan_date, meal_type, recipe_id, title, notes, sort_order";
 
 async function rows(result: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<RecipeCard[]> {
