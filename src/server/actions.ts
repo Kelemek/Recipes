@@ -4,6 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isIsoDate } from "@/domain/calendar";
 import {
+  cleanGroceryName,
+  parseGroceryAck,
+  parseGroceryOrder,
+  planGroceryOrder,
+  type GroceryAck,
+  type GroceryOrderResult,
+} from "@/domain/grocery";
+import {
   appendMeal,
   editMeal,
   isMealType,
@@ -12,10 +20,10 @@ import {
   type MealChange,
   type PlanResult,
 } from "@/domain/meals";
-import type { RecipeCard } from "@/domain/recipes";
+import { isUuid, type RecipeCard } from "@/domain/recipes";
 import type { SearchFilters } from "@/domain/search";
-import { getMeal, getRecipe, listSlot, searchRecipeCards } from "@/server/queries";
-import { currentUserId } from "@/server/session";
+import { getMeal, getOpenGroceryList, getRecipe, listGroceryItems, listSlot, searchRecipeCards } from "@/server/queries";
+import { currentRequester, currentUserId } from "@/server/session";
 import { createClient } from "@/server/supabase";
 
 export async function searchRecipes(filters: SearchFilters): Promise<RecipeCard[]> {
@@ -100,6 +108,70 @@ export async function signOut(): Promise<void> {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
+}
+
+export async function addGroceryItem(name: string): Promise<GroceryAck> {
+  const cleaned = cleanGroceryName(name);
+  if (!cleaned.ok) return cleaned;
+  const requester = await currentRequester();
+  return groceryCall("add_grocery_item", {
+    p_name: cleaned.name,
+    p_requested_label: requester?.label ?? null,
+  });
+}
+
+export async function holdGroceryItem(id: string): Promise<GroceryAck> {
+  return setGroceryItemHeld(id, true);
+}
+
+export async function unholdGroceryItem(id: string): Promise<GroceryAck> {
+  return setGroceryItemHeld(id, false);
+}
+
+export async function renameGroceryItem(id: string, name: string): Promise<GroceryAck> {
+  if (!isUuid(id)) return { ok: false, reason: "missing" };
+  const cleaned = cleanGroceryName(name);
+  if (!cleaned.ok) return cleaned;
+  return groceryCall("rename_grocery_item", { p_id: id, p_name: cleaned.name });
+}
+
+export async function deleteGroceryItem(id: string): Promise<GroceryAck> {
+  if (!isUuid(id)) return { ok: false, reason: "missing" };
+  return groceryCall("delete_grocery_item", { p_id: id });
+}
+
+export async function orderGroceryList(): Promise<GroceryOrderResult> {
+  const list = await getOpenGroceryList();
+  const items = list ? await listGroceryItems(list.id) : [];
+  const planned = planGroceryOrder(list, items);
+  if (!planned.ok) return planned;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("order_grocery_list");
+  if (error) throw new Error(error.message);
+  const parsed = parseGroceryOrder(data);
+  if (!parsed) throw new Error("Unexpected grocery response.");
+  revalidatePath("/grocery");
+  return parsed;
+}
+
+type GroceryFn = "add_grocery_item" | "set_grocery_item_held" | "rename_grocery_item" | "delete_grocery_item";
+
+async function groceryCall(
+  fn: GroceryFn,
+  args: { p_name?: string; p_requested_label?: string | null; p_id?: string; p_held?: boolean },
+): Promise<GroceryAck> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  const parsed = parseGroceryAck(data);
+  if (!parsed) throw new Error("Unexpected grocery response.");
+  revalidatePath("/grocery");
+  return parsed;
+}
+
+async function setGroceryItemHeld(id: string, held: boolean): Promise<GroceryAck> {
+  if (!isUuid(id)) return { ok: false, reason: "missing" };
+  return groceryCall("set_grocery_item_held", { p_id: id, p_held: held });
 }
 
 function formString(formData: FormData, key: string): string {

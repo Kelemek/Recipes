@@ -18,7 +18,7 @@ const sourceSans = Source_Sans_3({
 
 export const metadata: Metadata = {
   title: "Larson recipes",
-  description: "Family recipe search and meal planner.",
+  description: "Family recipe search, meal planner, and grocery list.",
 };
 
 export const viewport: Viewport = {

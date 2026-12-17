@@ -290,12 +290,15 @@ describe("session cookies", () => {
 });
 
 describe("kitchen sections", () => {
-  test("treats the meal plan as its own section and everything else as recipes", () => {
+  test("treats the meal plan and grocery list as their own sections", () => {
     expect(kitchenSection("/")).toBe("recipes");
     expect(kitchenSection("/recipes/7b0e6b4a-6d2e-4d1a-9c1a-2f5c8a1b0d11")).toBe("recipes");
     expect(kitchenSection("/plan")).toBe("plan");
     expect(kitchenSection("/plan/week")).toBe("plan");
     expect(kitchenSection("/planning")).toBe("recipes");
+    expect(kitchenSection("/grocery")).toBe("grocery");
+    expect(kitchenSection("/grocery/past")).toBe("grocery");
+    expect(kitchenSection("/groceries")).toBe("recipes");
   });
 
   test("opens this week when today is known", () => {
