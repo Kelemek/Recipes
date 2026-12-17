@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { courseOptions } from "@/domain/courses";
 import { filtersFromSearchParams, searchHref, type SearchFilters } from "@/domain/search";
@@ -19,10 +19,8 @@ export function SearchForm({
   hidden?: readonly { name: string; value: string }[];
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(filters.query);
   const [course, setCourse] = useState(filters.course ?? "");
-  const [hideMushrooms, setHideMushrooms] = useState(filters.hideMushrooms);
   const applied = useRef(filters);
   const courses = courseOptions(course === "" ? null : course);
 
@@ -37,14 +35,13 @@ export function SearchForm({
       applied.current = next;
       setQuery(next.query);
       setCourse(next.course ?? "");
-      setHideMushrooms(next.hideMushrooms);
     }
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   useEffect(() => {
-    const next = draftFilters(query, course, hideMushrooms);
+    const next = draftFilters(query, course);
     if (sameFilters(next, applied.current)) return;
     const delay = next.query === applied.current.query ? 0 : TYPE_DELAY_MS;
     const handle = window.setTimeout(() => {
@@ -56,15 +53,15 @@ export function SearchForm({
       });
     }, delay);
     return () => window.clearTimeout(handle);
-  }, [action, course, hidden, hideMushrooms, query, router]);
+  }, [action, course, hidden, query, router]);
 
   return (
     <form
       action={action}
-      className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem_auto] sm:items-end"
+      className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem] sm:items-end"
       onSubmit={(event) => {
         event.preventDefault();
-        const next = draftFilters(query, course, hideMushrooms);
+        const next = draftFilters(query, course);
         const href = searchHref(action, next, hidden);
         applied.current = next;
         if (samePlace(href)) return;
@@ -99,35 +96,19 @@ export function SearchForm({
           ))}
         </select>
       </div>
-      <label className="flex items-center gap-2 pb-2" htmlFor={`${idPrefix}-m`}>
-        <input
-          id={`${idPrefix}-m`}
-          name="m"
-          type="checkbox"
-          value="hide"
-          checked={hideMushrooms}
-          onChange={(event) => setHideMushrooms(event.target.checked)}
-        />
-        Hide mushrooms
-      </label>
       <button type="submit" className="sr-only">
         Search
       </button>
-      {pending ? (
-        <p className="sm:col-span-full" role="status">
-          Searching.
-        </p>
-      ) : null}
     </form>
   );
 }
 
-function draftFilters(query: string, course: string, hideMushrooms: boolean): SearchFilters {
+function draftFilters(query: string, course: string): SearchFilters {
   const trimmedCourse = course.trim();
   return {
     query: query.trim(),
     course: trimmedCourse === "" ? null : trimmedCourse,
-    hideMushrooms,
+    hideMushrooms: true,
   };
 }
 

@@ -55,11 +55,10 @@ function SheetBody({
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [hideMushrooms, setHideMushrooms] = useState(true);
-  const [result, setResult] = useState<{ query: string; hideMushrooms: boolean; cards: RecipeCard[] } | null>(null);
+  const [result, setResult] = useState<{ query: string; cards: RecipeCard[] } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const trimmed = query.trim();
-  const ready = result !== null && result.query === trimmed && result.hideMushrooms === hideMushrooms;
+  const ready = result !== null && result.query === trimmed;
   const hits = trimmed === "" || !ready ? [] : result.cards;
   const searching = trimmed !== "" && !ready;
   const mealLabel = slot.mealType === "lunch" ? "Lunch" : "Dinner";
@@ -68,15 +67,15 @@ function SheetBody({
     if (trimmed === "") return;
     let active = true;
     const handle = window.setTimeout(() => {
-      const filters: SearchFilters = { query: trimmed, course: null, hideMushrooms };
+      const filters: SearchFilters = { query: trimmed, course: null, hideMushrooms: true };
       void searchRecipes(filters)
         .then((cards) => {
           if (!active) return;
-          setResult({ query: trimmed, hideMushrooms, cards });
+          setResult({ query: trimmed, cards });
         })
         .catch((error: unknown) => {
           if (!active) return;
-          setResult({ query: trimmed, hideMushrooms, cards: [] });
+          setResult({ query: trimmed, cards: [] });
           setMessage(error instanceof Error ? error.message : "Search failed.");
         });
     }, 200);
@@ -84,7 +83,7 @@ function SheetBody({
       active = false;
       window.clearTimeout(handle);
     };
-  }, [trimmed, hideMushrooms]);
+  }, [trimmed]);
 
   async function run(action: Promise<PlanResult>) {
     try {
@@ -115,18 +114,8 @@ function SheetBody({
         <label htmlFor="sheet-search">Find a recipe</label>
         <input id="sheet-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
-      <label htmlFor="sheet-mushrooms" className="flex items-center gap-2 font-normal">
-        <input
-          id="sheet-mushrooms"
-          type="checkbox"
-          checked={hideMushrooms}
-          onChange={(event) => setHideMushrooms(event.target.checked)}
-        />
-        Hide mushrooms
-      </label>
-      {searching ? <p>Searching.</p> : null}
       {trimmed !== "" && !searching && hits.length === 0 && message === null ? (
-        <p>No recipes matched. Change the word or turn off Hide mushrooms.</p>
+        <p>No recipes matched.</p>
       ) : null}
       <ul className="grid gap-2">
         {hits.map((card) => (

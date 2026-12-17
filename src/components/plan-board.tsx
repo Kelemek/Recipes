@@ -88,7 +88,7 @@ export function PlanBoard({
           {tray.length === 0 ? (
             <p>
               {searched
-                ? "No recipes matched. Change the word or turn off Hide mushrooms."
+                ? "No recipes matched."
                 : "Search for a recipe, then drag it onto lunch or dinner."}
             </p>
           ) : (
