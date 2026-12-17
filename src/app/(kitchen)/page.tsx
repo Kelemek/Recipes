@@ -1,8 +1,9 @@
+import { recipeListQuery } from "@/domain/pagination";
 import { filtersFromSearchParams, planSearch } from "@/domain/search";
-import type { RecipeCard } from "@/domain/recipes";
+import { RecipePagination } from "@/components/recipe-pagination";
 import { RecipeSummary } from "@/components/recipe-summary";
 import { SearchForm } from "@/components/search-form";
-import { searchRecipeCards } from "@/server/queries";
+import { searchRecipePage, type RecipePageResult } from "@/server/queries";
 
 export default async function RecipesPage({
   searchParams,
@@ -11,10 +12,11 @@ export default async function RecipesPage({
 }) {
   const params = await searchParams;
   const filters = filtersFromSearchParams({ q: params.q, c: params.c, m: params.m });
-  let cards: RecipeCard[] = [];
+  const list = recipeListQuery({ page: params.page, size: params.size });
+  let result: RecipePageResult | null = null;
   let message: string | null = null;
   try {
-    cards = await searchRecipeCards(filters);
+    result = await searchRecipePage(filters, list);
   } catch (error) {
     message = error instanceof Error ? error.message : "Search failed.";
   }
@@ -22,26 +24,42 @@ export default async function RecipesPage({
   return (
     <div className="grid gap-6">
       <h1 className="text-4xl">Recipes</h1>
-      <SearchForm filters={filters} action="/" idPrefix="recipes" />
+      <SearchForm
+        filters={filters}
+        action="/"
+        idPrefix="recipes"
+        syncPageSize
+        listPosition={result ? { page: result.page, size: result.size } : null}
+      />
       {message ? <p role="status">{message}</p> : null}
-      {cards.length === 0 && message === null ? (
-        <p>
-          {plan.kind === "search"
-            ? "No recipes matched."
-            : "Nothing is in this course."}
-        </p>
-      ) : (
+      {result !== null && result.total === 0 ? (
+        <p>{plan.kind === "search" ? "No recipes matched." : "Nothing is in this course."}</p>
+      ) : null}
+      {result !== null && result.total > 0 ? (
         <>
-          {cards.length === 48 ? <p>Showing the first 48.</p> : null}
+          <RecipePagination
+            id="recipes-page-size-top"
+            label="Recipe pages"
+            filters={filters}
+            list={result}
+            sizeInUrl={list.sizeInUrl}
+          />
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {cards.map((card) => (
+            {result.cards.map((card) => (
               <li key={card.id}>
                 <RecipeSummary card={card} />
               </li>
             ))}
           </ul>
+          <RecipePagination
+            id="recipes-page-size-bottom"
+            label="Recipe pages, bottom"
+            filters={filters}
+            list={result}
+            sizeInUrl={list.sizeInUrl}
+          />
         </>
-      )}
+      ) : null}
     </div>
   );
 }

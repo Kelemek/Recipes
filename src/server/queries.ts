@@ -1,5 +1,13 @@
 import { createClient } from "@/server/supabase";
-import { SEARCH_LEG_LIMIT, SEARCH_PAGE_LIMIT, mergeSearchHits, planSearch, type SearchFilters } from "@/domain/search";
+import { pageOffset, pageTierSpans, pageWindow, type PageSize, type PageWindow } from "@/domain/pagination";
+import {
+  SEARCH_LEG_LIMIT,
+  SEARCH_PAGE_LIMIT,
+  mergeSearchHits,
+  planSearch,
+  type SearchFilters,
+  type SearchPlan,
+} from "@/domain/search";
 import { isUuid, parseRecipeCards, parseRecipeDetail, type RecipeCard, type RecipeDetail } from "@/domain/recipes";
 import { parseMealEntries, parseMealEntry, type MealEntry, type MealType } from "@/domain/meals";
 import {
@@ -22,6 +30,32 @@ async function rows(result: PromiseLike<{ data: unknown; error: { message: strin
   const { data, error } = await result;
   if (error) throw new Error(error.message);
   return parseRecipeCards(data);
+}
+
+export type RecipePageResult = PageWindow & {
+  cards: RecipeCard[];
+};
+
+type RecipeClient = Awaited<ReturnType<typeof createClient>>;
+type SearchTier = "title" | "web" | "prefix";
+type TextPlan = Extract<SearchPlan, { kind: "search" }>;
+
+export async function searchRecipePage(
+  filters: SearchFilters,
+  list: { page: number; size: PageSize },
+): Promise<RecipePageResult> {
+  const plan = planSearch(filters);
+  const supabase = await createClient();
+  switch (plan.kind) {
+    case "browse":
+      return loadSimplePage(supabase, plan, "browse", list.page, list.size);
+    case "search":
+      return loadTextPage(supabase, plan, list.page, list.size);
+    default: {
+      const unreachable: never = plan;
+      return unreachable;
+    }
+  }
 }
 
 export async function searchRecipeCards(filters: SearchFilters): Promise<RecipeCard[]> {
@@ -67,6 +101,148 @@ export async function searchRecipeCards(filters: SearchFilters): Promise<RecipeC
       return unreachable;
     }
   }
+}
+
+async function loadSimplePage(
+  supabase: RecipeClient,
+  plan: SearchPlan,
+  mode: "browse" | "ingredients",
+  requestedPage: number,
+  size: PageSize,
+): Promise<RecipePageResult> {
+  const first = await fetchSimple(supabase, plan, mode, requestedPage, size);
+  const settled = pageWindow(requestedPage, size, first.total);
+  if (settled.page === requestedPage) return { ...settled, cards: first.cards };
+  const second = await fetchSimple(supabase, plan, mode, settled.page, size);
+  return { ...pageWindow(settled.page, size, second.total), cards: second.cards };
+}
+
+async function fetchSimple(
+  supabase: RecipeClient,
+  plan: SearchPlan,
+  mode: "browse" | "ingredients",
+  page: number,
+  size: PageSize,
+): Promise<{ cards: RecipeCard[]; total: number }> {
+  let query = supabase.from("recipes").select(CARD_COLUMNS, { count: "exact" });
+  query = scopeRecipes(query, plan);
+  if (mode === "ingredients") {
+    if (plan.kind !== "search") throw new Error("Search did not return a total.");
+    query = query.ilike("ingredients", plan.titlePattern);
+  }
+  const offset = pageOffset(page, size);
+  const { data, error, count } = await query
+    .order("title", { ascending: true })
+    .order("id", { ascending: true })
+    .range(offset, offset + size - 1);
+  if (error) throw new Error(error.message);
+  if (count === null) throw new Error("Search did not return a total.");
+  return { cards: parseRecipeCards(data), total: count };
+}
+
+async function loadTextPage(
+  supabase: RecipeClient,
+  plan: TextPlan,
+  requestedPage: number,
+  size: PageSize,
+): Promise<RecipePageResult> {
+  // Title matches, then other websearch hits, then prefix hits that are neither.
+  // The counts are disjoint, so a page can walk that order past the old 48 cap.
+  const tiers: SearchTier[] = plan.prefix === null ? ["title", "web"] : ["title", "web", "prefix"];
+  const counts = await Promise.all(tiers.map((tier) => countTier(supabase, plan, tier)));
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  if (total === 0) return loadSimplePage(supabase, plan, "ingredients", requestedPage, size);
+  const settled = pageWindow(requestedPage, size, total);
+  const spans = pageTierSpans(counts, pageOffset(settled.page, size), size);
+  const groups = await Promise.all(
+    spans.map((span) => {
+      const tier = tiers[span.tier];
+      if (tier === undefined) throw new Error("Search page was out of range.");
+      return fetchTier(supabase, plan, tier, span.offset, span.limit);
+    }),
+  );
+  return { ...settled, cards: uniqueCards(groups) };
+}
+
+async function countTier(supabase: RecipeClient, plan: TextPlan, tier: SearchTier): Promise<number> {
+  let query = supabase.from("recipes").select("id", { count: "exact", head: true });
+  query = scopeRecipes(query, plan);
+  const { count, error } = await applyTier(query, plan, tier);
+  if (error) throw new Error(error.message);
+  if (count === null) throw new Error("Search did not return a total.");
+  return count;
+}
+
+async function fetchTier(
+  supabase: RecipeClient,
+  plan: TextPlan,
+  tier: SearchTier,
+  offset: number,
+  limit: number,
+): Promise<RecipeCard[]> {
+  let query = supabase.from("recipes").select(CARD_COLUMNS);
+  query = scopeRecipes(query, plan);
+  return rows(
+    applyTier(query, plan, tier)
+      .order("title", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + limit - 1),
+  );
+}
+
+function scopeRecipes<Q extends { eq(column: string, value: string | boolean): Q }>(
+  query: Q,
+  plan: SearchPlan,
+): Q {
+  let next = query;
+  if (plan.course !== null) next = next.eq("course", plan.course);
+  if (plan.hideMushrooms) next = next.eq("has_mushrooms", false);
+  return next;
+}
+
+function applyTier<
+  Q extends {
+    ilike(column: string, pattern: string): Q;
+    not(column: string, operator: string, value: string): Q;
+    textSearch(
+      column: string,
+      query: string,
+      options?: { config?: string; type?: "plain" | "phrase" | "websearch" },
+    ): Q;
+  },
+>(query: Q, plan: TextPlan, tier: SearchTier): Q {
+  switch (tier) {
+    case "title":
+      return query.ilike("title", plan.titlePattern);
+    case "web":
+      return query.not("title", "ilike", plan.titlePattern).textSearch("search_tsv", plan.websearch, {
+        type: "websearch",
+        config: "english",
+      });
+    case "prefix":
+      if (plan.prefix === null) return query;
+      return query
+        .not("title", "ilike", plan.titlePattern)
+        .not("search_tsv", "wfts(english)", plan.websearch)
+        .textSearch("search_tsv", plan.prefix, { config: "english" });
+    default: {
+      const unreachable: never = tier;
+      return unreachable;
+    }
+  }
+}
+
+function uniqueCards(groups: readonly (readonly RecipeCard[])[]): RecipeCard[] {
+  const seen = new Set<string>();
+  const cards: RecipeCard[] = [];
+  for (const group of groups) {
+    for (const card of group) {
+      if (seen.has(card.id)) continue;
+      seen.add(card.id);
+      cards.push(card);
+    }
+  }
+  return cards;
 }
 
 export async function getRecipe(id: string): Promise<RecipeDetail | null> {
