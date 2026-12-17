@@ -1,0 +1,221 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, test } from "vitest";
+import { isPublicPath, safeNextPath } from "@/domain/auth";
+import { monthGrid, weekDates } from "@/domain/calendar";
+import {
+  appendMeal,
+  editMeal,
+  moveMeal,
+  removeMeal,
+  type MealEntry,
+} from "@/domain/meals";
+import { recipePhotoRewrite } from "@/domain/photos";
+import type { RecipeCard } from "@/domain/recipes";
+import { filtersFromSearchParams, mergeSearchHits, planSearch } from "@/domain/search";
+
+function entry(partial: Pick<MealEntry, "id" | "planDate" | "mealType" | "sortOrder"> & Partial<MealEntry>): MealEntry {
+  return {
+    id: partial.id,
+    planDate: partial.planDate,
+    mealType: partial.mealType,
+    sortOrder: partial.sortOrder,
+    recipeId: partial.recipeId ?? null,
+    title: partial.title ?? partial.id,
+    notes: partial.notes ?? "",
+  };
+}
+
+function card(id: string): RecipeCard {
+  return {
+    id,
+    title: id,
+    course: null,
+    photoPath: null,
+    totalMinutes: null,
+    hasMushrooms: false,
+  };
+}
+
+describe("filtersFromSearchParams", () => {
+  test("hides mushrooms unless m=show, trims q, and keeps c", () => {
+    expect(filtersFromSearchParams({})).toEqual({ query: "", course: null, hideMushrooms: true });
+    expect(filtersFromSearchParams({ q: "  chicken ", c: "Soup", m: "show" })).toEqual({
+      query: "chicken",
+      course: "Soup",
+      hideMushrooms: false,
+    });
+    expect(filtersFromSearchParams({ c: "Weeknight", m: "hide" })).toEqual({
+      query: "",
+      course: "Weeknight",
+      hideMushrooms: true,
+    });
+    expect(filtersFromSearchParams({ m: ["hide", "show"] }).hideMushrooms).toBe(true);
+    expect(filtersFromSearchParams({ m: ["show"] }).hideMushrooms).toBe(false);
+  });
+});
+
+describe("planSearch", () => {
+  test("browses a blank query and searches with prefix tokens and an escaped percent", () => {
+    expect(planSearch({ query: "   ", course: "Soup", hideMushrooms: true })).toEqual({
+      kind: "browse",
+      course: "Soup",
+      hideMushrooms: true,
+    });
+    const plan = planSearch({ query: "Chicken 100%", course: null, hideMushrooms: false });
+    expect(plan).toEqual({
+      kind: "search",
+      raw: "Chicken 100%",
+      websearch: "Chicken 100%",
+      prefix: "chicken:* & 100:*",
+      titlePattern: "%Chicken 100\\%%",
+      course: null,
+      hideMushrooms: false,
+    });
+  });
+});
+
+describe("mergeSearchHits", () => {
+  test("keeps earlier legs, drops duplicate ids, and caps at 48", () => {
+    const merged = mergeSearchHits([[card("a"), card("b")], [card("b"), card("c")], [card("d")]]);
+    expect(merged.map((item) => item.id)).toEqual(["a", "b", "c", "d"]);
+    const first = Array.from({ length: 30 }, (_, index) => card(`a-${index}`));
+    const second = Array.from({ length: 30 }, (_, index) => card(`b-${index}`));
+    const capped = mergeSearchHits([first, second]);
+    expect(capped).toHaveLength(48);
+    expect(capped[0]?.id).toBe("a-0");
+    expect(capped[29]?.id).toBe("a-29");
+    expect(capped[30]?.id).toBe("b-0");
+    expect(capped[47]?.id).toBe("b-17");
+  });
+});
+
+describe("meals", () => {
+  const lunch = entry({ id: "lunch", planDate: "2026-12-14", mealType: "lunch", sortOrder: 0, title: "Soup" });
+  const dinner = entry({
+    id: "dinner",
+    planDate: "2026-12-14",
+    mealType: "dinner",
+    sortOrder: 4,
+    title: "Steak",
+    recipeId: "recipe-1",
+  });
+
+  test("appends with separate lunch and dinner counters", () => {
+    expect(
+      appendMeal([lunch, dinner], {
+        kind: "note",
+        planDate: "2026-12-14",
+        mealType: "lunch",
+        title: " Salad ",
+        notes: "  ",
+      }),
+    ).toEqual({
+      ok: true,
+      change: {
+        kind: "insert",
+        planDate: "2026-12-14",
+        mealType: "lunch",
+        recipeId: null,
+        title: "Salad",
+        notes: "",
+        sortOrder: 1,
+      },
+    });
+    expect(
+      appendMeal([lunch, dinner], {
+        kind: "recipe",
+        planDate: "2026-12-14",
+        mealType: "dinner",
+        recipeId: "recipe-2",
+        title: "Fish",
+        notes: "lemon",
+      }),
+    ).toMatchObject({ ok: true, change: { kind: "insert", mealType: "dinner", sortOrder: 5, recipeId: "recipe-2" } });
+    expect(
+      appendMeal([lunch], {
+        kind: "note",
+        planDate: "2026-12-14",
+        mealType: "dinner",
+        title: "Tacos",
+        notes: "",
+      }),
+    ).toMatchObject({ ok: true, change: { sortOrder: 0, mealType: "dinner" } });
+  });
+
+  test("rejects a blank title, treats the same slot as noop, and reports a missing id", () => {
+    expect(
+      appendMeal([], { kind: "note", planDate: "2026-12-15", mealType: "lunch", title: "  ", notes: "" }),
+    ).toEqual({ ok: false, reason: "empty-title" });
+    expect(moveMeal([lunch], lunch.id, lunch.planDate, "lunch")).toEqual({ ok: true, change: { kind: "noop" } });
+    expect(moveMeal([lunch], "missing", "2026-12-15", "dinner")).toEqual({ ok: false, reason: "missing" });
+    expect(moveMeal([lunch, dinner], lunch.id, dinner.planDate, "dinner")).toMatchObject({
+      ok: true,
+      change: { kind: "move", id: lunch.id, sortOrder: 5 },
+    });
+  });
+
+  test("edits and removes an entry", () => {
+    expect(editMeal([lunch], lunch.id, "  Chili ", "hot")).toEqual({
+      ok: true,
+      change: { kind: "edit", id: lunch.id, title: "Chili", notes: "hot" },
+    });
+    expect(editMeal([lunch], lunch.id, " ", "")).toEqual({ ok: false, reason: "empty-title" });
+    expect(editMeal([], lunch.id, "Chili", "")).toEqual({ ok: false, reason: "missing" });
+    expect(removeMeal([lunch], lunch.id)).toEqual({ ok: true, change: { kind: "remove", id: lunch.id } });
+    expect(removeMeal([lunch], "missing")).toEqual({ ok: false, reason: "missing" });
+  });
+});
+
+describe("calendar", () => {
+  test("builds the December 2026 week and month around a Thursday", () => {
+    expect(weekDates("2026-12-17")).toEqual([
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+    ]);
+    const grid = monthGrid("2026-12-17");
+    expect(grid[0]?.[0]).toBe("2026-11-30");
+    expect(grid[0]).toHaveLength(7);
+    expect(grid.at(-1)?.at(-1)).toBe("2027-01-03");
+    expect(grid.flat()).toContain("2026-12-01");
+    expect(grid.flat()).toContain("2026-12-31");
+  });
+});
+
+describe("auth paths", () => {
+  test("treats login, auth, and photos as public", () => {
+    expect(isPublicPath("/photos/foo.webp")).toBe(true);
+    expect(isPublicPath("/login")).toBe(true);
+    expect(isPublicPath("/auth/callback")).toBe(true);
+    expect(isPublicPath("/plan")).toBe(false);
+  });
+
+  test("rejects a protocol-relative next path", () => {
+    expect(safeNextPath("//evil.example")).toBe("/");
+    expect(safeNextPath("/plan")).toBe("/plan");
+  });
+});
+
+describe("recipePhotoRewrite", () => {
+  test("points at the public recipe-photos bucket", () => {
+    expect(recipePhotoRewrite("https://example.supabase.co")).toMatch(
+      /\/storage\/v1\/object\/public\/recipe-photos\/:path\*$/,
+    );
+    expect(recipePhotoRewrite("https://example.supabase.co/")).toBe(
+      "https://example.supabase.co/storage/v1/object/public/recipe-photos/:path*",
+    );
+  });
+});
+
+describe("proxy matcher", () => {
+  test("source includes photos", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/proxy.ts"), "utf8");
+    const matcher = source.slice(source.indexOf("matcher:"));
+    expect(matcher).toContain("photos");
+  });
+});
