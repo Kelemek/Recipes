@@ -46,9 +46,6 @@ export function RecipePagination({
   const linkOptions = { forceSize: sizeInUrl };
   return (
     <nav aria-label={label} className="flex flex-col items-center gap-3">
-      <p className="text-center text-sm">
-        Showing {list.from}–{list.to} of {list.total}
-      </p>
       <div className="flex w-full max-w-md flex-nowrap items-center justify-center gap-2 sm:gap-3">
         <PageLink href={listHref("/", filters, list.page - 1, list.size, undefined, linkOptions)} enabled={list.hasPrevious}>
           Previous
