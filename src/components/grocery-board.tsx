@@ -198,13 +198,13 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
                     </div>
                   </form>
                 ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <p className={item.held ? "text-ink/50" : undefined}>
                       <span className="font-semibold">{item.name}</span>
                       {item.held ? <span className="ml-2 text-sm font-semibold">Held</span> : null}
                       {who ? <span className="ml-2 text-sm">· {who}</span> : null}
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
                         className={quiet}
@@ -235,7 +235,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
                       </button>
                       <button
                         type="button"
-                        className="text-sm text-tomato underline disabled:opacity-60"
+                        className={quiet}
                         disabled={pending}
                         aria-label={`Delete ${item.name}`}
                         onClick={() => {
