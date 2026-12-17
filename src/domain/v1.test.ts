@@ -12,9 +12,12 @@ import {
 import { monthGrid, weekDates } from "@/domain/calendar";
 import {
   appendMeal,
+  applyPlacements,
   dragSourceStyle,
   editMeal,
   moveMeal,
+  pendingPlacements,
+  placementForMove,
   removeMeal,
   type MealEntry,
 } from "@/domain/meals";
@@ -200,6 +203,33 @@ describe("meals", () => {
   test("hides the source meal while the drag overlay is showing", () => {
     expect(dragSourceStyle(true)).toEqual({ opacity: 0 });
     expect(dragSourceStyle(false)).toBeUndefined();
+  });
+
+  test("keeps a dropped meal on the new slot while the server list is still stale", () => {
+    const placement = placementForMove([lunch, dinner], lunch.id, "2026-12-16", "dinner");
+    expect(placement).toEqual({ id: lunch.id, planDate: "2026-12-16", mealType: "dinner", sortOrder: 0 });
+    expect(placementForMove([lunch, dinner], lunch.id, dinner.planDate, "dinner")).toEqual({
+      id: lunch.id,
+      planDate: dinner.planDate,
+      mealType: "dinner",
+      sortOrder: 5,
+    });
+    expect(placementForMove([lunch], lunch.id, lunch.planDate, "lunch")).toBeNull();
+    expect(placementForMove([lunch], "missing", "2026-12-16", "dinner")).toBeNull();
+    if (!placement) return;
+    const stale = [lunch, dinner];
+    const optimistic = applyPlacements(stale, [placement]);
+    expect(optimistic.find((item) => item.id === lunch.id)).toMatchObject({
+      planDate: "2026-12-16",
+      mealType: "dinner",
+      sortOrder: 0,
+    });
+    expect(optimistic.find((item) => item.id === dinner.id)).toEqual(dinner);
+    expect(stale[0]).toEqual(lunch);
+    expect(pendingPlacements(stale, [placement])).toEqual([placement]);
+    expect(pendingPlacements(optimistic, [placement])).toEqual([]);
+    expect(pendingPlacements(stale.filter((item) => item.id !== lunch.id), [placement])).toEqual([]);
+    expect(applyPlacements(stale, [])).toEqual(stale);
   });
 });
 

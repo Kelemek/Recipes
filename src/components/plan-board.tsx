@@ -7,7 +7,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { isIsoDate, longDate, type PlanView } from "@/domain/calendar";
-import { dragSourceStyle, planFailure, type MealEntry, type MealType } from "@/domain/meals";
+import {
+  applyPlacements,
+  dragSourceStyle,
+  pendingPlacements,
+  placementForMove,
+  planFailure,
+  type MealEntry,
+  type MealPlacement,
+  type MealType,
+} from "@/domain/meals";
 import type { RecipeCard } from "@/domain/recipes";
 import { RecipePhoto } from "@/components/recipe-photo";
 import { RemoveMealButton } from "@/components/remove-meal-button";
@@ -36,11 +45,19 @@ export function PlanBoard({
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
   const today = useLocalToday();
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [placements, setPlacements] = useState<MealPlacement[]>([]);
   const [slot, setSlot] = useState<{ planDate: string; mealType: MealType } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const activePlacements = pendingPlacements(entries, placements);
+  if (activePlacements.length !== placements.length) setPlacements(activePlacements);
+  const shown = applyPlacements(entries, activePlacements);
 
   function openSlot(planDate: string, mealType: MealType) {
     setSlot({ planDate, mealType });
+  }
+
+  function clearPlacement(id: string) {
+    setPlacements((current) => current.filter((placement) => placement.id !== id));
   }
 
   async function onDragEnd(event: DragEndEvent) {
@@ -49,25 +66,36 @@ export function PlanBoard({
     const target = parseSlot(String(event.over.id));
     const drag = parseDrag(String(event.active.id));
     if (!target || !drag) return;
+    if (drag.kind === "entry") {
+      const placement = placementForMove(shown, drag.entryId, target.planDate, target.mealType);
+      if (placement) {
+        setPlacements((current) => [...current.filter((item) => item.id !== placement.id), placement]);
+      }
+    }
     try {
       const result =
         drag.kind === "recipe"
           ? await placeRecipe({ planDate: target.planDate, mealType: target.mealType, recipeId: drag.recipeId })
           : await moveEntry({ id: drag.entryId, planDate: target.planDate, mealType: target.mealType });
       if (!result.ok) {
+        if (drag.kind === "entry") clearPlacement(drag.entryId);
         setMessage(planFailure(result.reason));
         return;
       }
-      if (result.change.kind === "noop") return;
+      if (result.change.kind === "noop") {
+        if (drag.kind === "entry") clearPlacement(drag.entryId);
+        return;
+      }
       setMessage(null);
       router.refresh();
     } catch (error) {
+      if (drag.kind === "entry") clearPlacement(drag.entryId);
       setMessage(error instanceof Error ? error.message : "Could not save that meal.");
     }
   }
 
   const slotEntries = slot
-    ? entries
+    ? shown
         .filter((entry) => entry.planDate === slot.planDate && entry.mealType === slot.mealType)
         .sort((a, b) => a.sortOrder - b.sortOrder)
     : [];
@@ -118,7 +146,7 @@ export function PlanBoard({
                   view={view}
                   inMonth={iso.slice(0, 7) === anchor.slice(0, 7)}
                   today={today === iso}
-                  entries={entries}
+                  entries={shown}
                   onOpen={openSlot}
                 />
               ))}
@@ -126,8 +154,8 @@ export function PlanBoard({
           ))}
         </div>
       </div>
-      <DragOverlay>
-        {activeId ? <div className="rounded-md bg-white px-3 py-2 shadow-lg">{dragTitle(activeId, entries, tray)}</div> : null}
+      <DragOverlay dropAnimation={null}>
+        {activeId ? <div className="rounded-md bg-white px-3 py-2 shadow-lg">{dragTitle(activeId, shown, tray)}</div> : null}
       </DragOverlay>
       <SlotSheet slot={slot} entries={slotEntries} onClose={() => setSlot(null)} />
     </DndContext>
