@@ -4,7 +4,7 @@ import { planHref } from "@/domain/plan-url";
 import { filtersFromSearchParams, type SearchFilters } from "@/domain/search";
 import type { RecipeCard } from "@/domain/recipes";
 import { PlanBoard } from "@/components/plan-board";
-import { PlanBootstrap, TodayButton } from "@/components/plan-nav";
+import { PlanBootstrap } from "@/components/plan-nav";
 import { SearchForm } from "@/components/search-form";
 import { listMeals, searchRecipeCards } from "@/server/queries";
 
@@ -45,7 +45,6 @@ export default async function PlanPage({
           <Link className={controlClass} href={planHref({ anchor: shiftAnchor(anchor, view, -1), view, filters })}>
             Previous
           </Link>
-          <TodayButton view={view} filters={filters} />
           <Link className={controlClass} href={planHref({ anchor: shiftAnchor(anchor, view, 1), view, filters })}>
             Next
           </Link>
