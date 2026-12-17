@@ -132,6 +132,72 @@ export function removeMeal(entries: readonly MealEntry[], id: string): PlanResul
   return { ok: true, change: { kind: "remove", id } };
 }
 
+export function dragSourceStyle(isDragging: boolean): { opacity: 0 } | undefined {
+  if (!isDragging) return undefined;
+  return { opacity: 0 };
+}
+
+export type MealPlacement = {
+  id: string;
+  planDate: string;
+  mealType: MealType;
+  sortOrder: number;
+};
+
+export function placementForMove(
+  entries: readonly MealEntry[],
+  id: string,
+  planDate: string,
+  mealType: MealType,
+): MealPlacement | null {
+  const result = moveMeal(entries, id, planDate, mealType);
+  if (!result.ok) return null;
+  switch (result.change.kind) {
+    case "move":
+      return {
+        id: result.change.id,
+        planDate: result.change.planDate,
+        mealType: result.change.mealType,
+        sortOrder: result.change.sortOrder,
+      };
+    case "noop":
+    case "insert":
+    case "edit":
+    case "remove":
+      return null;
+    default: {
+      const unreachable: never = result.change;
+      return unreachable;
+    }
+  }
+}
+
+export function applyPlacements(entries: readonly MealEntry[], placements: readonly MealPlacement[]): MealEntry[] {
+  if (placements.length === 0) return entries.slice();
+  const byId = new Map(placements.map((placement) => [placement.id, placement]));
+  return entries.map((entry) => {
+    const placement = byId.get(entry.id);
+    if (!placement) return entry;
+    return {
+      ...entry,
+      planDate: placement.planDate,
+      mealType: placement.mealType,
+      sortOrder: placement.sortOrder,
+    };
+  });
+}
+
+export function pendingPlacements(
+  entries: readonly MealEntry[],
+  placements: readonly MealPlacement[],
+): MealPlacement[] {
+  return placements.filter((placement) => {
+    const current = entries.find((entry) => entry.id === placement.id);
+    if (!current) return false;
+    return current.planDate !== placement.planDate || current.mealType !== placement.mealType;
+  });
+}
+
 export function planFailure(reason: "empty-title" | "missing"): string {
   switch (reason) {
     case "empty-title":
