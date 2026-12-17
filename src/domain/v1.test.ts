@@ -3,6 +3,12 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { isPublicPath, safeNextPath } from "@/domain/auth";
 import { isCompleteOtp, normalizeLoginEmail, otpDigits, otpSendError } from "@/domain/otp";
+import {
+  authCookiesToRenew,
+  cookieIsSecure,
+  isAuthSessionCookie,
+  SESSION_COOKIE_MAX_AGE_SECONDS,
+} from "@/domain/session-cookie";
 import { monthGrid, weekDates } from "@/domain/calendar";
 import {
   appendMeal,
@@ -197,6 +203,30 @@ describe("otp", () => {
     expect(isCompleteOtp("")).toBe(false);
     expect(otpSendError("Signups not allowed for otp")).toBe("That email is not on the invite list.");
     expect(otpSendError("Email rate limit exceeded")).toMatch(/Too many codes/);
+  });
+});
+
+describe("session cookies", () => {
+  test("renews the auth cookie for 400 days and leaves other cookies alone", () => {
+    expect(SESSION_COOKIE_MAX_AGE_SECONDS).toBe(400 * 24 * 60 * 60);
+    expect(cookieIsSecure("https:")).toBe(true);
+    expect(cookieIsSecure("https,http")).toBe(true);
+    expect(cookieIsSecure("http")).toBe(false);
+    expect(isAuthSessionCookie("sb-jlfafedgfvkkbwcxfkdh-auth-token")).toBe(true);
+    expect(isAuthSessionCookie("sb-jlfafedgfvkkbwcxfkdh-auth-token.0")).toBe(true);
+    expect(isAuthSessionCookie("sb-jlfafedgfvkkbwcxfkdh-auth-token-code-verifier")).toBe(false);
+    expect(
+      authCookiesToRenew(
+        [
+          { name: "sb-ref-auth-token", value: "fresh" },
+          { name: "sb-ref-auth-token.1", value: "chunk" },
+          { name: "sb-ref-auth-token.2", value: "" },
+          { name: "sb-ref-auth-token-code-verifier", value: "ignore" },
+          { name: "theme", value: "paper" },
+        ],
+        ["sb-ref-auth-token"],
+      ),
+    ).toEqual([{ name: "sb-ref-auth-token.1", value: "chunk" }]);
   });
 });
 

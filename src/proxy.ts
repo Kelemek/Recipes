@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isPublicPath, safeNextPath } from "@/domain/auth";
 import { requireSupabaseEnv } from "@/domain/env";
+import { authCookiesToRenew, cookieIsSecure, sessionCookieOptions } from "@/domain/session-cookie";
 
 type StoredCookie = {
   name: string;
@@ -43,7 +44,9 @@ export async function proxy(request: NextRequest) {
   const stored: StoredCookie[] = [];
   const headerBag: Record<string, string> = {};
 
+  const secure = cookieIsSecure(request.nextUrl.protocol);
   const supabase = createServerClient(url, key, {
+    cookieOptions: sessionCookieOptions(secure),
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -63,6 +66,15 @@ export async function proxy(request: NextRequest) {
 
   const { data, error } = await supabase.auth.getClaims();
   const signedIn = error === null && data !== null && typeof data.claims.sub === "string" && data.claims.sub !== "";
+  if (signedIn) {
+    const options = sessionCookieOptions(secure);
+    for (const cookie of authCookiesToRenew(
+      request.cookies.getAll(),
+      stored.map((item) => item.name),
+    )) {
+      stored.push({ name: cookie.name, value: cookie.value, options });
+    }
+  }
 
   if (!signedIn && !isPublicPath(request.nextUrl.pathname)) {
     const loginUrl = request.nextUrl.clone();
