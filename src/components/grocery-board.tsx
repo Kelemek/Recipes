@@ -204,7 +204,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
                       {item.held ? <span className="ml-2 text-sm font-semibold">Held</span> : null}
                       {who ? <span className="ml-2 text-sm">· {who}</span> : null}
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
                         className={quiet}
