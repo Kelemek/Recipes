@@ -4,7 +4,6 @@ import { describe, expect, test } from "vitest";
 import {
   applyGroceryOrder,
   cleanGroceryName,
-  groceryCopyText,
   groceryFailure,
   groceryNamesFromRows,
   groceryRequesterDisplay,
@@ -154,9 +153,6 @@ describe("order grocery list", () => {
       ok: false,
       reason: "no-list",
     });
-    expect(groceryCopyText([item({ id: "a", name: "Milk" }), item({ id: "b", name: "Soap", held: true })])).toBe(
-      "Milk",
-    );
   });
 });
 

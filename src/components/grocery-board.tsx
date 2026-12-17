@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   GROCERY_NAME_MAX,
-  groceryCopyText,
   groceryFailure,
   groceryRequesterDisplay,
   type GroceryAck,
@@ -91,18 +90,6 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
     } finally {
       setPendingKey(null);
     }
-  }
-
-  function copy() {
-    const text = groceryCopyText(items);
-    if (text === "") {
-      setMessage("Held items stay off this trip, so there is nothing to copy.");
-      return;
-    }
-    void navigator.clipboard.writeText(text).then(
-      () => setMessage("Copied the items to buy."),
-      () => setMessage("Could not copy the list."),
-    );
   }
 
   return (
@@ -258,10 +245,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
           <p className="text-sm">
             Ordered closes this list. Items you did not hold stay as purchased. Held items move to the next list.
           </p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={quiet} disabled={pending} onClick={copy}>
-              Copy
-            </button>
+          <div className="flex flex-wrap justify-end gap-2">
             <button
               type="button"
               className={orderedButton}
