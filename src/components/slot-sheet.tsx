@@ -85,18 +85,25 @@ function SheetBody({
     };
   }, [trimmed]);
 
-  async function run(action: Promise<PlanResult>) {
+  async function run(action: Promise<PlanResult>): Promise<boolean> {
     try {
       const outcome = await action;
       if (!outcome.ok) {
         setMessage(planFailure(outcome.reason));
-        return;
+        return false;
       }
       setMessage(null);
       router.refresh();
+      return true;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save that meal.");
+      return false;
     }
+  }
+
+  function clearSearch() {
+    setQuery("");
+    setResult(null);
   }
 
   return (
@@ -124,7 +131,11 @@ function SheetBody({
               type="button"
               className="w-full rounded-md border border-ink/15 px-3 py-2 text-left hover:bg-white"
               onClick={() => {
-                void run(placeRecipe({ planDate: slot.planDate, mealType: slot.mealType, recipeId: card.id }));
+                void run(
+                  placeRecipe({ planDate: slot.planDate, mealType: slot.mealType, recipeId: card.id }),
+                ).then((ok) => {
+                  if (ok) clearSearch();
+                });
               }}
             >
               Add {card.title}
@@ -171,7 +182,13 @@ function SheetBody({
   );
 }
 
-function EntryEditor({ entry, onRun }: { entry: MealEntry; onRun: (action: Promise<PlanResult>) => Promise<void> }) {
+function EntryEditor({
+  entry,
+  onRun,
+}: {
+  entry: MealEntry;
+  onRun: (action: Promise<PlanResult>) => Promise<boolean>;
+}) {
   return (
     <form
       className="grid gap-2"
