@@ -183,10 +183,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
                         onChange={(event) => setDraft(event.target.value)}
                       />
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button type="submit" className={quiet} disabled={pending}>
-                        Save
-                      </button>
+                    <div className="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
                         className={quiet}
@@ -194,6 +191,9 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
                         onClick={() => setEditingId(null)}
                       >
                         Cancel
+                      </button>
+                      <button type="submit" className={quiet} disabled={pending}>
+                        Save
                       </button>
                     </div>
                   </form>
