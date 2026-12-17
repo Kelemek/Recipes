@@ -1,120 +1,183 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { safeNextPath } from "@/domain/auth";
+import { isCompleteOtp, normalizeLoginEmail, otpDigits, otpSendError, OTP_CODE_LENGTH } from "@/domain/otp";
 import { createBrowserSupabase } from "@/lib/browser";
+
+const RESEND_MS = 60_000;
 
 export function LoginForm({ next, linkError }: { next: string; linkError: boolean }) {
   const router = useRouter();
   const destination = safeNextPath(next);
-  const [passwordMessage, setPasswordMessage] = useState<string | null>(linkError ? "That sign-in link did not work. Request a new one." : null);
-  const [magicMessage, setMagicMessage] = useState<string | null>(null);
-  const [resetMessage, setResetMessage] = useState<string | null>(null);
-  const [pending, setPending] = useState<"password" | "magic" | "reset" | null>(null);
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [message, setMessage] = useState<string | null>(
+    linkError ? "That sign-in link did not work. Request a code instead." : null,
+  );
+  const [pending, setPending] = useState<"send" | "verify" | null>(null);
+  const [resendUntil, setResendUntil] = useState<number | null>(null);
+  const verifying = useRef(false);
+  const cooldown = useCooldown(resendUntil);
+
+  async function sendCode(target: string) {
+    const normalized = normalizeLoginEmail(target);
+    if (normalized === "") return;
+    setPending("send");
+    setMessage(null);
+    const { error } = await createBrowserSupabase().auth.signInWithOtp({
+      email: normalized,
+      options: { shouldCreateUser: false },
+    });
+    setPending(null);
+    if (error) {
+      setMessage(otpSendError(error.message));
+      return;
+    }
+    setEmail(normalized);
+    setCode("");
+    setStep("code");
+    setResendUntil(Date.now() + RESEND_MS);
+  }
+
+  async function verify(token: string) {
+    if (!isCompleteOtp(token) || verifying.current) return;
+    verifying.current = true;
+    setPending("verify");
+    setMessage(null);
+    const { error } = await createBrowserSupabase().auth.verifyOtp({
+      email,
+      token,
+      type: "email",
+    });
+    if (error) {
+      verifying.current = false;
+      setPending(null);
+      setMessage("That code is not right. Check the email and try again.");
+      setCode("");
+      return;
+    }
+    router.push(destination);
+    router.refresh();
+  }
+
+  if (step === "code") {
+    return (
+      <div className="mx-auto grid w-full max-w-md gap-6">
+        <div>
+          <h1 className="text-4xl">Enter the code</h1>
+          <p className="mt-2">
+            We sent a {OTP_CODE_LENGTH}-digit code to {email}.
+          </p>
+        </div>
+        <form
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void verify(code);
+          }}
+        >
+          <div>
+            <label htmlFor="otp-code">Verification code</label>
+            <input
+              id="otp-code"
+              name="code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={OTP_CODE_LENGTH}
+              value={code}
+              autoFocus
+              disabled={pending === "verify"}
+              onChange={(event) => {
+                const digits = otpDigits(event.target.value);
+                setCode(digits);
+                setMessage(null);
+                if (isCompleteOtp(digits)) void verify(digits);
+              }}
+            />
+          </div>
+          {message ? <p role="status">{message}</p> : null}
+          <button type="submit" className="rounded-md bg-tomato px-4 py-2 text-paper" disabled={pending !== null}>
+            {pending === "verify" ? "Checking" : "Sign in"}
+          </button>
+          <button
+            type="button"
+            className="rounded-md border border-ink/20 px-4 py-2"
+            disabled={pending !== null || cooldown > 0}
+            onClick={() => {
+              void sendCode(email);
+            }}
+          >
+            {pending === "send" ? "Sending" : cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+          </button>
+        </form>
+        <button
+          type="button"
+          className="text-sm text-tomato underline"
+          onClick={() => {
+            verifying.current = false;
+            setStep("email");
+            setCode("");
+            setMessage(null);
+            setPending(null);
+          }}
+        >
+          Use a different email
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="mx-auto grid w-full max-w-md gap-8">
+    <div className="mx-auto grid w-full max-w-md gap-6">
       <div>
         <h1 className="text-4xl">Sign in</h1>
-        <p className="mt-2">This kitchen is invite-only. Use the email address from your invitation.</p>
+        <p className="mt-2">This kitchen is invite-only. We will email a {OTP_CODE_LENGTH}-digit code.</p>
       </div>
       <form
         className="grid gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
-          const email = stringValue(form, "email");
-          const password = stringValue(form, "password");
-          setPending("password");
-          setPasswordMessage(null);
-          void createBrowserSupabase()
-            .auth.signInWithPassword({ email, password })
-            .then(({ error }) => {
-              if (error) {
-                setPasswordMessage(error.message);
-                setPending(null);
-                return;
-              }
-              router.push(destination);
-              router.refresh();
-            });
+          const value = form.get("email");
+          void sendCode(typeof value === "string" ? value : "");
         }}
       >
-        <h2 className="text-2xl">Password</h2>
         <div>
-          <label htmlFor="password-email">Email</label>
-          <input id="password-email" name="email" type="email" autoComplete="username" required />
+          <label htmlFor="email">Email</label>
+          <input id="email" name="email" type="email" autoComplete="email" required defaultValue={email} />
         </div>
-        <div>
-          <label htmlFor="password">Password</label>
-          <input id="password" name="password" type="password" autoComplete="current-password" required />
-        </div>
-        {passwordMessage ? <p role="status">{passwordMessage}</p> : null}
+        {message ? <p role="status">{message}</p> : null}
         <button type="submit" className="rounded-md bg-tomato px-4 py-2 text-paper" disabled={pending !== null}>
-          {pending === "password" ? "Signing in" : "Sign in"}
-        </button>
-      </form>
-      <form
-        className="grid gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const email = stringValue(new FormData(event.currentTarget), "email");
-          setPending("magic");
-          setMagicMessage(null);
-          const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(destination)}`;
-          void createBrowserSupabase()
-            .auth.signInWithOtp({
-              email,
-              options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
-            })
-            .then(({ error }) => {
-              setMagicMessage(error ? error.message : "Check your email for a sign-in link.");
-              setPending(null);
-            });
-        }}
-      >
-        <h2 className="text-2xl">Magic link</h2>
-        <div>
-          <label htmlFor="magic-email">Email</label>
-          <input id="magic-email" name="email" type="email" autoComplete="username" required />
-        </div>
-        {magicMessage ? <p role="status">{magicMessage}</p> : null}
-        <button type="submit" className="rounded-md border border-ink/20 px-4 py-2" disabled={pending !== null}>
-          {pending === "magic" ? "Sending" : "Email me a link"}
-        </button>
-      </form>
-      <form
-        className="grid gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const email = stringValue(new FormData(event.currentTarget), "email");
-          setPending("reset");
-          setResetMessage(null);
-          const redirectTo = `${window.location.origin}/auth/callback?flow=recovery`;
-          void createBrowserSupabase()
-            .auth.resetPasswordForEmail(email, { redirectTo })
-            .then(({ error }) => {
-              setResetMessage(error ? error.message : "Check your email for a reset link.");
-              setPending(null);
-            });
-        }}
-      >
-        <h2 className="text-2xl">Reset password</h2>
-        <div>
-          <label htmlFor="reset-email">Email</label>
-          <input id="reset-email" name="email" type="email" autoComplete="username" required />
-        </div>
-        {resetMessage ? <p role="status">{resetMessage}</p> : null}
-        <button type="submit" className="rounded-md border border-ink/20 px-4 py-2" disabled={pending !== null}>
-          {pending === "reset" ? "Sending" : "Email me a reset link"}
+          {pending === "send" ? "Sending" : "Email me a code"}
         </button>
       </form>
     </div>
   );
 }
 
-function stringValue(form: FormData, key: string): string {
-  const value = form.get(key);
-  return typeof value === "string" ? value : "";
+let snapshotUntil: number | null = null;
+let snapshotSecond = -1;
+let snapshotValue = 0;
+
+function secondsLeft(until: number | null): number {
+  const now = Date.now();
+  const second = Math.floor(now / 1000);
+  if (until === snapshotUntil && second === snapshotSecond) return snapshotValue;
+  snapshotUntil = until;
+  snapshotSecond = second;
+  snapshotValue = until === null ? 0 : Math.max(0, Math.ceil((until - now) / 1000));
+  return snapshotValue;
+}
+
+function subscribeSecond(onChange: () => void) {
+  const id = window.setInterval(onChange, 1000);
+  return () => window.clearInterval(id);
+}
+
+function useCooldown(until: number | null): number {
+  return useSyncExternalStore(subscribeSecond, () => secondsLeft(until), () => 0);
 }
