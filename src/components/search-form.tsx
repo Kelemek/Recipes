@@ -3,7 +3,9 @@
 import { startTransition, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { courseOptions } from "@/domain/courses";
+import { canonicalListHref, filterListHref, type PageSize } from "@/domain/pagination";
 import { filtersFromSearchParams, searchHref, type SearchFilters } from "@/domain/search";
+import { readStoredPageSize } from "@/components/page-size-storage";
 
 const TYPE_DELAY_MS = 200;
 
@@ -12,11 +14,16 @@ export function SearchForm({
   action,
   idPrefix,
   hidden,
+  syncPageSize = false,
+  listPosition = null,
 }: {
   filters: SearchFilters;
   action: string;
   idPrefix: string;
   hidden?: readonly { name: string; value: string }[];
+  /** Home page: keep the saved page size in the URL and reset `page` when filters change. */
+  syncPageSize?: boolean;
+  listPosition?: { page: number; size: PageSize } | null;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState(filters.query);
@@ -41,11 +48,30 @@ export function SearchForm({
   }, []);
 
   useEffect(() => {
+    if (!syncPageSize) return;
+    const draft = draftFilters(query, course);
+    if (!sameFilters(draft, filters)) return;
+    const href = canonicalListHref({
+      pathname: action,
+      filters,
+      extra: hidden,
+      search: window.location.search,
+      storedSize: readStoredPageSize(),
+      serverPage: listPosition?.page ?? null,
+      serverSize: listPosition?.size ?? null,
+    });
+    if (href === null) return;
+    startTransition(() => {
+      router.replace(href, { scroll: false });
+    });
+  }, [action, course, filters, hidden, listPosition, query, router, syncPageSize]);
+
+  useEffect(() => {
     const next = draftFilters(query, course);
     if (sameFilters(next, applied.current)) return;
     const delay = next.query === applied.current.query ? 0 : TYPE_DELAY_MS;
     const handle = window.setTimeout(() => {
-      const href = searchHref(action, next, hidden);
+      const href = hrefForFilters(syncPageSize, action, next, hidden);
       applied.current = next;
       if (samePlace(href)) return;
       startTransition(() => {
@@ -53,7 +79,7 @@ export function SearchForm({
       });
     }, delay);
     return () => window.clearTimeout(handle);
-  }, [action, course, hidden, query, router]);
+  }, [action, course, hidden, query, router, syncPageSize]);
 
   return (
     <form
@@ -62,7 +88,7 @@ export function SearchForm({
       onSubmit={(event) => {
         event.preventDefault();
         const next = draftFilters(query, course);
-        const href = searchHref(action, next, hidden);
+        const href = hrefForFilters(syncPageSize, action, next, hidden);
         applied.current = next;
         if (samePlace(href)) return;
         startTransition(() => {
@@ -101,6 +127,16 @@ export function SearchForm({
       </button>
     </form>
   );
+}
+
+function hrefForFilters(
+  syncPageSize: boolean,
+  action: string,
+  next: SearchFilters,
+  hidden: readonly { name: string; value: string }[] | undefined,
+): string {
+  if (!syncPageSize) return searchHref(action, next, hidden);
+  return filterListHref(action, next, window.location.search, readStoredPageSize(), hidden);
 }
 
 function draftFilters(query: string, course: string): SearchFilters {
