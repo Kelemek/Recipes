@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/domain/auth";
 import { requireSupabaseEnv } from "@/domain/env";
+import { cookieIsSecure, sessionCookieOptions } from "@/domain/session-cookie";
 
 type StoredCookie = {
   name: string;
@@ -27,6 +28,7 @@ export async function GET(request: NextRequest) {
   const headerBag: Record<string, string> = {};
   const { url: supabaseUrl, key } = requireSupabaseEnv();
   const supabase = createServerClient(supabaseUrl, key, {
+    cookieOptions: sessionCookieOptions(cookieIsSecure(url.protocol)),
     cookies: {
       getAll() {
         return request.cookies.getAll();
