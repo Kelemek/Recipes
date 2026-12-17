@@ -7,3 +7,10 @@ export function planHref(input: { anchor: string; view: PlanView; filters: Searc
     { name: "view", value: input.view },
   ]);
 }
+
+const blankFilters: SearchFilters = { query: "", course: null, hideMushrooms: true };
+
+export function mealPlanHref(today: string | null): string {
+  if (today === null || today === "") return "/plan";
+  return planHref({ anchor: today, view: "week", filters: blankFilters });
+}

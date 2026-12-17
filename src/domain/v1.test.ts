@@ -19,6 +19,8 @@ import {
 } from "@/domain/meals";
 import { recipePhotoRewrite } from "@/domain/photos";
 import type { RecipeCard } from "@/domain/recipes";
+import { mealPlanHref } from "@/domain/plan-url";
+import { kitchenSection } from "@/domain/sections";
 import { filtersFromSearchParams, mergeSearchHits, planSearch, searchHref } from "@/domain/search";
 
 function entry(partial: Pick<MealEntry, "id" | "planDate" | "mealType" | "sortOrder"> & Partial<MealEntry>): MealEntry {
@@ -242,6 +244,22 @@ describe("session cookies", () => {
         ["sb-ref-auth-token"],
       ),
     ).toEqual([{ name: "sb-ref-auth-token.1", value: "chunk" }]);
+  });
+});
+
+describe("kitchen sections", () => {
+  test("treats the meal plan as its own section and everything else as recipes", () => {
+    expect(kitchenSection("/")).toBe("recipes");
+    expect(kitchenSection("/recipes/7b0e6b4a-6d2e-4d1a-9c1a-2f5c8a1b0d11")).toBe("recipes");
+    expect(kitchenSection("/plan")).toBe("plan");
+    expect(kitchenSection("/plan/week")).toBe("plan");
+    expect(kitchenSection("/planning")).toBe("recipes");
+  });
+
+  test("opens this week when today is known", () => {
+    expect(mealPlanHref(null)).toBe("/plan");
+    expect(mealPlanHref("")).toBe("/plan");
+    expect(mealPlanHref("2026-12-16")).toBe("/plan?anchor=2026-12-16&view=week");
   });
 });
 
