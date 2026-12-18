@@ -12,6 +12,7 @@ import {
   type SearchFilters,
 } from "@/domain/search";
 import { readStoredPageSize } from "@/components/page-size-storage";
+import { VoiceSearchField } from "@/components/voice-search-field";
 
 const TYPE_DELAY_MS = 200;
 const filterButtonClass =
@@ -123,12 +124,12 @@ export function SearchForm({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <label htmlFor={`${idPrefix}-q`}>Search recipes</label>
-          <input
+          <VoiceSearchField
             id={`${idPrefix}-q`}
             name="q"
             type="search"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={setQuery}
           />
         </div>
         <button

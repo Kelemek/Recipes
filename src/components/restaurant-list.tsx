@@ -23,6 +23,7 @@ import {
   type RestaurantDraft,
 } from "@/components/restaurant-form";
 import { RestaurantMenuLink } from "@/components/restaurant-menu-link";
+import { VoiceSearchField } from "@/components/voice-search-field";
 
 const filterButtonClass =
   "w-full shrink-0 whitespace-nowrap rounded-md border border-ink/20 px-3 py-1.5 hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato sm:w-auto";
@@ -123,12 +124,12 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="min-w-0 flex-1">
             <label htmlFor="restaurant-search">Search</label>
-            <input
+            <VoiceSearchField
               id="restaurant-search"
               type="search"
               value={query}
               placeholder="Type a restaurant or item (e.g. Culver's, cheesesteak)..."
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={setQuery}
             />
           </div>
           <button
