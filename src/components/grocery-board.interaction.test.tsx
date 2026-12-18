@@ -5,6 +5,15 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { GroceryBoard } from "@/components/grocery-board";
+import {
+  addGroceryItem,
+  deleteGroceryItem,
+  holdGroceryItem,
+  orderGroceryList,
+  renameGroceryItem,
+  unholdGroceryItem,
+} from "@/server/actions";
+import { openRearCamera } from "@/domain/barcode-camera";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined }),
@@ -70,5 +79,91 @@ describe("GroceryBoard lookup ticket", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("Item")).toHaveProperty("value", "oat milk");
     });
+  });
+});
+
+const milk = {
+  id: "item-1",
+  listId: "list-1",
+  name: "Milk",
+  upc: null,
+  held: false,
+  requestedBy: null,
+  requestedLabel: "cook@example.com",
+};
+
+describe("GroceryBoard list actions", () => {
+  test("adds, holds, edits, deletes, and orders items", async () => {
+    const user = userEvent.setup();
+    vi.mocked(addGroceryItem).mockResolvedValue({ ok: true, id: "item-2" });
+    vi.mocked(holdGroceryItem).mockResolvedValue({ ok: true, id: "item-1" });
+    vi.mocked(unholdGroceryItem).mockResolvedValue({ ok: true, id: "item-1" });
+    vi.mocked(renameGroceryItem).mockResolvedValue({ ok: true, id: "item-1" });
+    vi.mocked(deleteGroceryItem).mockResolvedValue({ ok: true, id: "item-1" });
+    vi.mocked(orderGroceryList).mockResolvedValue({ ok: true, nextListId: "list-2" });
+    const { rerender } = render(
+      <GroceryBoard items={[milk]} suggestions={[{ name: "Milk", upc: null }]} />,
+    );
+    await user.type(screen.getByLabelText("Item"), "Eggs");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Added.");
+    expect(addGroceryItem).toHaveBeenCalledWith("Eggs", null);
+
+    await user.click(screen.getByRole("button", { name: "Hold Milk" }));
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Held.");
+    rerender(<GroceryBoard items={[{ ...milk, held: true }]} suggestions={[]} />);
+    await user.click(screen.getByRole("button", { name: "Unhold Milk" }));
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Back on the list.");
+
+    await user.click(screen.getByRole("button", { name: "Edit Milk" }));
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "Oat milk");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(renameGroceryItem).toHaveBeenCalledWith("item-1", "Oat milk");
+
+    await user.click(screen.getByRole("button", { name: "Delete Milk" }));
+    await user.click(screen.getByRole("button", { name: "Keep" }));
+    await user.click(screen.getByRole("button", { name: "Delete Milk" }));
+    await user.click(screen.getByRole("button", { name: "Confirm delete" }));
+    expect(deleteGroceryItem).toHaveBeenCalledWith("item-1");
+
+    await user.click(screen.getByRole("button", { name: "Ordered" }));
+    await user.click(screen.getByRole("button", { name: "Confirm ordered" }));
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Held items are on the next list.");
+  });
+
+  test("shows a camera block and fills the name after a successful lookup", async () => {
+    const user = userEvent.setup();
+    vi.mocked(openRearCamera).mockRejectedValueOnce(Object.assign(new Error("denied"), { name: "NotAllowedError" }));
+    render(<GroceryBoard items={[]} suggestions={[]} />);
+    expect(screen.getByText("Nothing on the list yet.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Scan a barcode" }));
+    expect(await screen.findByRole("status")).toHaveProperty(
+      "textContent",
+      "Camera access was denied. You can type the item instead.",
+    );
+
+    vi.mocked(openRearCamera).mockResolvedValue({ getTracks: () => [] } as unknown as MediaStream);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ name: "Cheerios", barcode: "012345678905" }), { status: 200 })),
+    );
+    await user.click(screen.getByRole("button", { name: "Scan a barcode" }));
+    await user.click(await screen.findByRole("button", { name: "Fake scan" }));
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Found. Edit the name, then add it.");
+    expect(screen.getByLabelText("Item")).toHaveProperty("value", "Cheerios");
+  });
+
+  test("shows a write failure and an empty-list order error", async () => {
+    const user = userEvent.setup();
+    vi.mocked(addGroceryItem).mockResolvedValue({ ok: false, reason: "blank" });
+    vi.mocked(orderGroceryList).mockRejectedValue(new Error("down"));
+    render(<GroceryBoard items={[milk]} suggestions={[]} />);
+    await user.type(screen.getByLabelText("Item"), "Eggs");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Add a name before saving.");
+    await user.click(screen.getByRole("button", { name: "Ordered" }));
+    await user.click(screen.getByRole("button", { name: "Confirm ordered" }));
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Could not update the grocery list.");
   });
 });
