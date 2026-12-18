@@ -5,7 +5,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { isIsoDate, longDate, type PlanView } from "@/domain/calendar";
 import {
   applyPlacements,
@@ -42,7 +42,13 @@ export function PlanBoard({
   searched: boolean;
 }) {
   const router = useRouter();
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
+  // A phone cancels pointer events as soon as the page scrolls, so a finger never
+  // starts a drag. Mouse keeps the short movement. Touch waits through a brief hold
+  // so a swipe can still scroll the plan.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+  );
   const today = useLocalToday();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [placements, setPlacements] = useState<MealPlacement[]>([]);
