@@ -396,10 +396,15 @@ describe("kitchen sections", () => {
 });
 
 describe("auth paths", () => {
-  test("treats login, auth, and photos as public", () => {
+  test("treats login, auth, photos, and site icons as public", () => {
     expect(isPublicPath("/photos/foo.webp")).toBe(true);
     expect(isPublicPath("/login")).toBe(true);
     expect(isPublicPath("/auth/callback")).toBe(true);
+    expect(isPublicPath("/favicon.ico")).toBe(true);
+    expect(isPublicPath("/icon")).toBe(true);
+    expect(isPublicPath("/apple-icon")).toBe(true);
+    expect(isPublicPath("/manifest.webmanifest")).toBe(true);
+    expect(isPublicPath("/icons/icon-192.png")).toBe(true);
     expect(isPublicPath("/plan")).toBe(false);
   });
 
@@ -421,9 +426,13 @@ describe("recipePhotoRewrite", () => {
 });
 
 describe("proxy matcher", () => {
-  test("source includes photos", () => {
+  test("source excludes photos and unauthenticated icon assets", () => {
     const source = readFileSync(path.join(process.cwd(), "src/proxy.ts"), "utf8");
     const matcher = source.slice(source.indexOf("matcher:"));
     expect(matcher).toContain("photos");
+    expect(matcher).toContain("favicon.ico");
+    expect(matcher).toContain("apple-icon");
+    expect(matcher).toContain("webmanifest");
+    expect(matcher).toContain("icons/");
   });
 });

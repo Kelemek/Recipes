@@ -96,5 +96,7 @@ function finish(response: NextResponse, stored: StoredCookie[], headerBag: Recor
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|photos|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|apple-icon|icon|manifest\\.webmanifest|photos|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+  ],
 };
