@@ -25,7 +25,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   if (!recipe) notFound();
   return (
     <article className="grid min-w-0 gap-6">
-      <RecipePhoto title={recipe.title} photoPath={recipe.photoPath} className="h-72 rounded-lg" />
+      <RecipePhoto title={recipe.title} photoPath={recipe.photoPath} zoomable />
       <header className="grid gap-2">
         <h1 className="text-4xl">{recipe.title}</h1>
         <p>{metaLine(recipe)}</p>
