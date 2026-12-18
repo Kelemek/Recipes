@@ -31,9 +31,9 @@ Changes go through `public.add_grocery_item(name, requested_label)`, `public.set
 
 ## Restaurant orders
 
-Signed-in people share one list of places at `/restaurants`. Desktop nav label is **Restaurant orders**. The phone tab label is **Restaurants**. Search matches the place name, the note, a person's name, and the order text. Open a place to read orders in large type. Tap a card to mark it ordered. The browser keeps that check until you leave the place. **Edit** changes the name, the note, and anyone's order. **Add place** starts with Dad, Mom, Corey, and Taylor. Saving and deleting go through `public.save_restaurant` and `public.delete_restaurant`.
+Signed-in people share one list of places at `/restaurants`. Desktop nav label is **Restaurant orders**. The phone tab label is **Restaurants**. Search matches the place name, the note, the cuisine, a person's name, and the order text. **Filters**, on the same line as search, narrows the list by cuisine and by how many times the place has been ordered. Open a place to read orders in large type. **Ordered**, at the bottom right, asks before it adds one to that count. The count is listed on each card under the people's names. **Edit** changes the name, the note, the cuisine, and anyone's order. **Add place** starts with Dad, Mom, Corey, and Taylor. Saving and deleting go through `public.save_restaurant` and `public.delete_restaurant`. Marking a visit goes through `public.mark_restaurant_ordered`.
 
-Apply `supabase/migrations/20261218030000_restaurants.sql` on Supabase project `jlfafedgfvkkbwcxfkdh`. The migration creates the tables only when they are missing, so it does not reload the orders already stored there.
+Apply `supabase/migrations/20261218030000_restaurants.sql` and `supabase/migrations/20261218040000_restaurant_cuisine_counts.sql` on Supabase project `jlfafedgfvkkbwcxfkdh`. The first creates the tables only when they are missing. The second adds cuisine and the order count, and fills cuisine only where it is still empty. Neither one reloads the orders already stored there.
 
 ## Run the app
 

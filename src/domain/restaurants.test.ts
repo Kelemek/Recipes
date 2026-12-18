@@ -3,14 +3,19 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import {
   DEFAULT_ORDER_MEMBERS,
+  activeRestaurantFilterCount,
   filledMemberNames,
+  parseCuisineRows,
   parseRestaurant,
   parseRestaurantAck,
   parseRestaurants,
   prepareRestaurantWrite,
+  restaurantCuisineOptions,
   restaurantFailure,
+  timesOrderedLabel,
   visibleRestaurants,
   type Restaurant,
+  type RestaurantListFilters,
 } from "@/domain/restaurants";
 
 const DAD = "7b0e6b4a-6d2e-4d1a-9c1a-2f5c8a1b0d11";
@@ -18,13 +23,28 @@ const MOM = "7b0e6b4a-6d2e-4d1a-9c1a-2f5c8a1b0d12";
 const PLACE = "7b0e6b4a-6d2e-4d1a-9c1a-2f5c8a1b0d13";
 const OTHER = "7b0e6b4a-6d2e-4d1a-9c1a-2f5c8a1b0d14";
 
-function place(name: string, id: string, orders: Restaurant["orders"], notes: string | null = null): Restaurant {
-  return { id, name, notes, orders };
+function place(
+  name: string,
+  id: string,
+  orders: Restaurant["orders"],
+  notes: string | null = null,
+  cuisine: string | null = null,
+  timesOrdered = 0,
+): Restaurant {
+  return { id, name, notes, cuisine, timesOrdered, orders };
+}
+
+function filters(
+  query: string,
+  cuisine: string | null = null,
+  timesOrdered: RestaurantListFilters["timesOrdered"] = "any",
+): RestaurantListFilters {
+  return { query, cuisine, timesOrdered };
 }
 
 describe("restaurant search", () => {
   const restaurants = [
-    place("Zebra", OTHER, [{ id: MOM, memberName: "Mom", orderText: "soup", sortOrder: 0 }]),
+    place("Zebra", OTHER, [{ id: MOM, memberName: "Mom", orderText: "soup", sortOrder: 0 }], null, "American", 2),
     place(
       "Arby's",
       PLACE,
@@ -33,17 +53,42 @@ describe("restaurant search", () => {
         { id: DAD, memberName: "Dad", orderText: "Angus cheesesteak", sortOrder: 0 },
       ],
       "On Division",
+      "American",
+      0,
     ),
   ];
 
-  test("sorts places by name and filters name, notes, person, and order text", () => {
-    expect(visibleRestaurants(restaurants, "").map((restaurant) => restaurant.name)).toEqual(["Arby's", "Zebra"]);
-    expect(visibleRestaurants(restaurants, "  ARBY ").map((restaurant) => restaurant.name)).toEqual(["Arby's"]);
-    expect(visibleRestaurants(restaurants, "division").map((restaurant) => restaurant.name)).toEqual(["Arby's"]);
-    expect(visibleRestaurants(restaurants, "cheesesteak").map((restaurant) => restaurant.name)).toEqual(["Arby's"]);
-    expect(visibleRestaurants(restaurants, "dad").map((restaurant) => restaurant.name)).toEqual(["Arby's"]);
-    expect(visibleRestaurants(restaurants, "gyro")).toEqual([]);
+  test("sorts places by name and filters name, notes, person, order text, and cuisine", () => {
+    expect(visibleRestaurants(restaurants, filters("")).map((restaurant) => restaurant.name)).toEqual(["Arby's", "Zebra"]);
+    expect(visibleRestaurants(restaurants, filters("  ARBY ")).map((restaurant) => restaurant.name)).toEqual(["Arby's"]);
+    expect(visibleRestaurants(restaurants, filters("division")).map((restaurant) => restaurant.name)).toEqual(["Arby's"]);
+    expect(visibleRestaurants(restaurants, filters("cheesesteak")).map((restaurant) => restaurant.name)).toEqual(["Arby's"]);
+    expect(visibleRestaurants(restaurants, filters("dad")).map((restaurant) => restaurant.name)).toEqual(["Arby's"]);
+    expect(visibleRestaurants(restaurants, filters("american")).map((restaurant) => restaurant.name)).toEqual([
+      "Arby's",
+      "Zebra",
+    ]);
+    expect(visibleRestaurants(restaurants, filters("gyro"))).toEqual([]);
     expect(restaurants.map((restaurant) => restaurant.name)).toEqual(["Zebra", "Arby's"]);
+  });
+
+  test("filters by cuisine and how many times the place has been ordered", () => {
+    const mexican = place("Chipotle", PLACE, [], null, "Mexican", 4);
+    const list = [mexican, restaurants[0]];
+    expect(visibleRestaurants(list, filters("", "Mexican")).map((restaurant) => restaurant.name)).toEqual(["Chipotle"]);
+    expect(visibleRestaurants(list, filters("", null, "0")).map((restaurant) => restaurant.name)).toEqual([]);
+    expect(visibleRestaurants(list, filters("", null, "1")).map((restaurant) => restaurant.name)).toEqual([
+      "Chipotle",
+      "Zebra",
+    ]);
+    expect(visibleRestaurants(list, filters("", null, "3")).map((restaurant) => restaurant.name)).toEqual(["Chipotle"]);
+    expect(activeRestaurantFilterCount(filters("", "Mexican", "3"))).toBe(2);
+    expect(activeRestaurantFilterCount(filters("arby"))).toBe(0);
+    expect(timesOrderedLabel(0)).toBe("Ordered 0 times");
+    expect(timesOrderedLabel(1)).toBe("Ordered 1 time");
+    expect(timesOrderedLabel(4)).toBe("Ordered 4 times");
+    expect(restaurantCuisineOptions(list)).toEqual(["American", "Mexican"]);
+    expect(parseCuisineRows([{ cuisine: "  Mexican " }, { cuisine: "" }, { cuisine: null }])).toEqual(["Mexican"]);
   });
 
   test("lists people who have an order", () => {
@@ -61,6 +106,7 @@ describe("prepare restaurant write", () => {
       id: PLACE,
       name: "  Culver's  ",
       notes: "  ",
+      cuisine: "  American ",
       orders: [
         { id: DAD, memberName: " Dad ", orderText: "  pork loin  " },
         { id: null, memberName: "   ", orderText: "skip me" },
@@ -72,6 +118,7 @@ describe("prepare restaurant write", () => {
       restaurant: {
         name: "Culver's",
         notes: null,
+        cuisine: "American",
         orders: [
           { id: DAD, memberName: "Dad", orderText: "pork loin", sortOrder: 0 },
           { id: MOM, memberName: "Mom", orderText: "", sortOrder: 1 },
@@ -81,7 +128,7 @@ describe("prepare restaurant write", () => {
   });
 
   test("rejects a blank name and people who share a name", () => {
-    expect(prepareRestaurantWrite({ id: null, name: "  ", notes: "", orders: [] })).toEqual({
+    expect(prepareRestaurantWrite({ id: null, name: "  ", notes: "", cuisine: "", orders: [] })).toEqual({
       ok: false,
       reason: "blank-name",
     });
@@ -90,6 +137,7 @@ describe("prepare restaurant write", () => {
         id: null,
         name: "New",
         notes: "note",
+        cuisine: "",
         orders: [
           { id: DAD, memberName: "Dad", orderText: "a" },
           { id: null, memberName: " dad ", orderText: "b" },
@@ -105,16 +153,18 @@ describe("prepare restaurant write", () => {
       id: null,
       name: "New",
       notes: "Window side",
+      cuisine: "   ",
       orders: [{ id: DAD, memberName: "Dad", orderText: "tea" }],
     });
     expect(prepared.ok).toBe(true);
     if (!prepared.ok) return;
     expect(prepared.restaurant.notes).toBe("Window side");
+    expect(prepared.restaurant.cuisine).toBeNull();
     expect(prepared.restaurant.orders[0]?.id).toBeNull();
   });
 
   test("rejects an id that is not a uuid", () => {
-    expect(prepareRestaurantWrite({ id: "nope", name: "New", notes: "", orders: [] })).toEqual({
+    expect(prepareRestaurantWrite({ id: "nope", name: "New", notes: "", cuisine: "", orders: [] })).toEqual({
       ok: false,
       reason: "missing",
     });
@@ -127,6 +177,8 @@ describe("restaurant parsers", () => {
       id: PLACE,
       name: "  Arby's ",
       notes: "  ",
+      cuisine: " American ",
+      times_ordered: 2,
       restaurant_orders: [
         { id: MOM, member_name: "Mom", order_text: "cakes", sort_order: 2 },
         { id: DAD, member_name: "Dad", order_text: "", sort_order: 0 },
@@ -136,13 +188,16 @@ describe("restaurant parsers", () => {
       id: PLACE,
       name: "Arby's",
       notes: null,
+      cuisine: "American",
+      timesOrdered: 2,
       orders: [
         { id: DAD, memberName: "Dad", orderText: "", sortOrder: 0 },
         { id: MOM, memberName: "Mom", orderText: "cakes", sortOrder: 2 },
       ],
     });
     expect(parseRestaurants([restaurant && { id: "bad" }])).toBeNull();
-    expect(parseRestaurant({ id: PLACE, name: "Arby's", restaurant_orders: {} })).toBeNull();
+    expect(parseRestaurant({ id: PLACE, name: "Arby's", times_ordered: 0, restaurant_orders: {} })).toBeNull();
+    expect(parseRestaurant({ id: PLACE, name: "Arby's", cuisine: null, restaurant_orders: [] })).toBeNull();
   });
 
   test("reads a save acknowledgement", () => {
@@ -176,5 +231,20 @@ describe("restaurant migration", () => {
     expect(sql.toLowerCase()).not.toMatch(/truncate table/);
     expect(sql).not.toMatch(/Arby's/);
     expect(DEFAULT_ORDER_MEMBERS).toEqual(["Dad", "Mom", "Corey", "Taylor"]);
+  });
+
+  test("adds cuisine and the order count without wiping existing rows", () => {
+    const sql = readFileSync(
+      path.join(process.cwd(), "supabase/migrations/20261218040000_restaurant_cuisine_counts.sql"),
+      "utf8",
+    );
+    expect(sql).toMatch(/add column if not exists cuisine text/);
+    expect(sql).toMatch(/add column if not exists times_ordered integer not null default 0/);
+    expect(sql).toMatch(/and restaurant\.cuisine is null/);
+    expect(sql).toMatch(/function public\.mark_restaurant_ordered/);
+    expect(sql).toMatch(/p_cuisine text/);
+    expect(sql.toLowerCase()).not.toMatch(/drop table/);
+    expect(sql.toLowerCase()).not.toMatch(/truncate table/);
+    expect(sql).not.toMatch(/times_ordered\s*=\s*[1-9]/);
   });
 });
