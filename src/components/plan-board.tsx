@@ -3,8 +3,20 @@
 /* eslint-disable react-hooks/refs -- @dnd-kit exposes callback refs on the drag bindings */
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
 import { isIsoDate, longDate, type PlanView } from "@/domain/calendar";
 import {
   applyPlacements,
@@ -17,6 +29,7 @@ import {
   type MealType,
 } from "@/domain/meals";
 import type { RecipeCard } from "@/domain/recipes";
+import { SEARCH_PAGE_LIMIT, searchHref, type SearchFilters } from "@/domain/search";
 import { RecipePhoto } from "@/components/recipe-photo";
 import { RemoveMealButton } from "@/components/remove-meal-button";
 import { SlotSheet } from "@/components/slot-sheet";
@@ -24,6 +37,8 @@ import { useLocalToday } from "@/components/use-local-today";
 import { moveEntry, placeRecipe } from "@/server/actions";
 
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const dragHandleClass =
+  "inline-flex h-11 min-w-11 items-center justify-center rounded-md border border-ink/20 px-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 
 export function PlanBoard({
   anchor,
@@ -32,6 +47,7 @@ export function PlanBoard({
   entries,
   tray,
   searched,
+  filters,
 }: {
   anchor: string;
   view: PlanView;
@@ -39,11 +55,9 @@ export function PlanBoard({
   entries: MealEntry[];
   tray: RecipeCard[];
   searched: boolean;
+  filters: SearchFilters;
 }) {
   const router = useRouter();
-  // A phone cancels pointer events as soon as the page scrolls, so a finger never
-  // starts a drag. Mouse keeps the short movement. Touch waits through a brief hold
-  // so a swipe can still scroll the plan.
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 12 } }),
@@ -93,9 +107,9 @@ export function PlanBoard({
       }
       setMessage(null);
       router.refresh();
-    } catch (error) {
+    } catch {
       if (drag.kind === "entry") clearPlacement(drag.entryId);
-      setMessage(error instanceof Error ? error.message : "Could not save that meal.");
+      setMessage("Could not save that meal.");
     }
   }
 
@@ -122,20 +136,31 @@ export function PlanBoard({
             <p>
               {searched
                 ? "No recipes matched."
-                : "Search for a recipe, then drag it onto lunch or dinner."}
+                : "Search or choose filters, then drag a recipe onto lunch or dinner."}
             </p>
           ) : (
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {tray.map((card) => (
-                <li key={card.id}>
-                  <TrayCard card={card} />
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {tray.map((card) => (
+                  <li key={card.id}>
+                    <TrayCard card={card} />
+                  </li>
+                ))}
+              </ul>
+              {tray.length === SEARCH_PAGE_LIMIT ? (
+                <p>
+                  Showing {SEARCH_PAGE_LIMIT} recipes.{" "}
+                  <Link className="text-tomato underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato" href={searchHref("/", filters)}>
+                    Open the full recipe search
+                  </Link>
+                  .
+                </p>
+              ) : null}
+            </>
           )}
         </section>
         {view === "month" ? (
-          <div className="grid grid-cols-7 gap-1 text-center text-sm font-semibold">
+          <div className="hidden grid-cols-7 gap-1 text-center text-sm font-semibold sm:grid">
             {WEEKDAY_LABELS.map((label) => (
               <div key={label}>{label}</div>
             ))}
@@ -143,7 +168,10 @@ export function PlanBoard({
         ) : null}
         <div className="grid gap-3">
           {weeks.map((week) => (
-            <div key={week.join("-")} className={view === "month" ? "grid grid-cols-7 gap-1" : "grid gap-3 lg:grid-cols-7"}>
+            <div
+              key={week.join("-")}
+              className={view === "month" ? "grid grid-cols-1 gap-2 sm:grid-cols-7 sm:gap-1" : "grid gap-3 lg:grid-cols-7"}
+            >
               {week.map((iso) => (
                 <DayColumn
                   key={iso}
@@ -162,7 +190,7 @@ export function PlanBoard({
       <DragOverlay dropAnimation={null}>
         {activeId ? <div className="theme-overlay rounded-md border border-ink/25 bg-card px-3 py-2">{dragTitle(activeId, shown, tray)}</div> : null}
       </DragOverlay>
-      <SlotSheet slot={slot} entries={slotEntries} onClose={() => setSlot(null)} />
+      <SlotSheet slot={slot} entries={slotEntries} filters={filters} onClose={() => setSlot(null)} />
     </DndContext>
   );
 }
@@ -184,9 +212,11 @@ function DayColumn({
 }) {
   const day = Number(iso.slice(8, 10));
   return (
-    <section className={`rounded-lg border border-ink/10 bg-card/70 p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}>
+    <section
+      className={`min-w-0 rounded-lg border border-ink/10 bg-card/70 p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}
+    >
       <h3 className={view === "week" ? "text-lg" : "text-sm"}>
-        {view === "week" ? longDate(iso) : day}
+        {view === "week" ? longDate(iso) : `${longDate(iso).split(",")[0]} ${day}`}
       </h3>
       <MealSlot date={iso} mealType="lunch" entries={entries} onOpen={onOpen} compact={view === "month"} />
       <MealSlot date={iso} mealType="dinner" entries={entries} onOpen={onOpen} compact={view === "month"} />
@@ -213,12 +243,12 @@ function MealSlot({
     .sort((a, b) => a.sortOrder - b.sortOrder);
   const label = mealType === "lunch" ? "Lunch" : "Dinner";
   return (
-    <div ref={droppable.setNodeRef} className={`mt-2 min-h-16 rounded-md p-1 ${droppable.isOver ? "bg-green/15" : "bg-paper"}`}>
+    <div ref={droppable.setNodeRef} className={`mt-2 min-h-16 min-w-0 rounded-md p-1 ${droppable.isOver ? "bg-green/15" : "bg-paper"}`}>
       <div className="mb-1 flex items-center justify-between gap-1">
         <p className="text-xs font-semibold uppercase tracking-wide">{label}</p>
         <button
           type="button"
-          className="text-sm text-tomato underline"
+          className="min-h-11 text-sm text-tomato underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
           aria-label={`Open ${longDate(date)} ${label}`}
           onClick={() => onOpen(date, mealType)}
         >
@@ -236,32 +266,41 @@ function MealSlot({
   );
 }
 
-// A link on the card makes a phone preview the recipe when the card is held to drag.
 function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
-  const router = useRouter();
   const draggable = useDraggable({ id: `entry:${entry.id}` });
   return (
     <div
       ref={draggable.setNodeRef}
       style={dragSourceStyle(draggable.isDragging)}
-      className="grid gap-1 rounded bg-card px-2 py-1 text-sm select-none [-webkit-touch-callout:none]"
-      onContextMenu={(event) => event.preventDefault()}
-      {...draggable.listeners}
-      {...draggable.attributes}
+      className="grid min-w-0 gap-1 rounded bg-card px-2 py-1 text-sm"
     >
-      {entry.recipeId ? (
+      <div className="flex items-start gap-2">
         <button
           type="button"
-          className="text-left hover:text-tomato"
-          onClick={() => router.push(`/recipes/${entry.recipeId}`)}
+          className={dragHandleClass}
+          aria-label={`Drag ${entry.title}`}
+          {...draggable.listeners}
+          {...draggable.attributes}
         >
-          {entry.title}
+          Drag
         </button>
-      ) : (
-        <button type="button" className="text-left" onClick={onOpen}>
-          {entry.title}
-        </button>
-      )}
+        {entry.recipeId ? (
+          <Link
+            href={`/recipes/${entry.recipeId}`}
+            className="min-w-0 flex-1 text-left hover:text-tomato focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+          >
+            {entry.title}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="min-w-0 flex-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+            onClick={onOpen}
+          >
+            {entry.title}
+          </button>
+        )}
+      </div>
       <RemoveMealButton
         id={entry.id}
         title={entry.title}
@@ -272,29 +311,31 @@ function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
 }
 
 function TrayCard({ card }: { card: RecipeCard }) {
-  const router = useRouter();
   const draggable = useDraggable({ id: `recipe:${card.id}` });
   return (
-    <article
-      ref={draggable.setNodeRef}
-      style={dragSourceStyle(draggable.isDragging)}
-      className="relative overflow-hidden rounded-lg border border-ink/10 bg-card select-none [-webkit-touch-callout:none] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tomato"
-      onContextMenu={(event) => event.preventDefault()}
-      {...draggable.listeners}
-      {...draggable.attributes}
-    >
+    <article className="relative min-w-0 overflow-hidden rounded-lg border border-ink/10 bg-card has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tomato">
       <RecipePhoto title={card.title} photoPath={card.photoPath} className="h-28" />
-      <div className="p-3">
+      <div className="grid gap-2 p-3">
         <h3 className="text-lg leading-tight">
-          <button
-            type="button"
-            className="text-left hover:text-tomato after:absolute after:inset-0 after:z-10 focus-visible:outline-hidden"
-            onClick={() => router.push(`/recipes/${card.id}`)}
+          <Link
+            href={`/recipes/${card.id}`}
+            className="text-left hover:text-tomato focus-visible:outline-hidden"
           >
             {card.title}
-          </button>
+          </Link>
         </h3>
-        <p className="text-sm text-ink/80">{card.course ?? "No course"}</p>
+        <p className="text-sm text-muted">{card.course ?? "No course"}</p>
+        <button
+          type="button"
+          className={dragHandleClass}
+          aria-label={`Drag ${card.title}`}
+          style={dragSourceStyle(draggable.isDragging)}
+          ref={draggable.setNodeRef}
+          {...draggable.listeners}
+          {...draggable.attributes}
+        >
+          Drag
+        </button>
       </div>
     </article>
   );

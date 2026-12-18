@@ -4,6 +4,7 @@ import { RecipePagination } from "@/components/recipe-pagination";
 import { RecipeSummary } from "@/components/recipe-summary";
 import { SearchForm } from "@/components/search-form";
 import { listRecipeFilterOptions, searchRecipePage, type RecipePageResult } from "@/server/queries";
+import { KITCHEN_READ_ERROR } from "@/server/kitchen-error";
 
 const emptyChoices: SearchFilterChoices = { cuisines: [], mainIngredients: [] };
 
@@ -30,7 +31,7 @@ export default async function RecipesPage({
   if (pageSettled.status === "fulfilled") {
     result = pageSettled.value;
   } else {
-    message = pageSettled.reason instanceof Error ? pageSettled.reason.message : "Search failed.";
+    message = KITCHEN_READ_ERROR;
   }
   let choices = emptyChoices;
   let choicesMessage: string | null = null;
@@ -53,7 +54,7 @@ export default async function RecipesPage({
       />
       {message ? <p role="status">{message}</p> : null}
       {choicesMessage ? <p role="status">{choicesMessage}</p> : null}
-      {result !== null && result.total === 0 ? <p>{emptyLabel(plan)}</p> : null}
+      {result !== null && result.total === 0 ? <p>{emptyLabel(plan, filters.hideMushrooms)}</p> : null}
       {result !== null && result.total > 0 ? (
         <>
           <RecipePagination
@@ -83,9 +84,11 @@ export default async function RecipesPage({
   );
 }
 
-function emptyLabel(plan: SearchPlan): string {
+function emptyLabel(plan: SearchPlan, hideMushrooms: boolean): string {
   if (plan.kind === "search" || plan.cuisine !== null || plan.mainIngredient !== null || !plan.hideMushrooms) {
-    return "No recipes matched.";
+    return hideMushrooms ? "No recipes matched. Mushrooms are hidden. Open Filters to include them." : "No recipes matched.";
   }
-  return "Nothing is in this course.";
+  return hideMushrooms
+    ? "Nothing is in this course. Mushrooms are hidden. Open Filters to include them."
+    : "Nothing is in this course.";
 }

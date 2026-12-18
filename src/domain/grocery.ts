@@ -24,7 +24,7 @@ export type GrocerySuggestion = {
 
 export type GroceryUpcSource = "scan" | "history" | "none";
 
-export type GroceryFailure = "blank" | "long" | "missing" | "empty" | "no-list";
+export type GroceryFailure = "blank" | "long" | "missing" | "empty" | "no-list" | "upc";
 
 export type GroceryAck = { ok: true; id: string } | { ok: false; reason: GroceryFailure };
 
@@ -48,6 +48,7 @@ export function isGroceryFailure(value: string): value is GroceryFailure {
     case "missing":
     case "empty":
     case "no-list":
+    case "upc":
       return true;
     default:
       return false;
@@ -79,6 +80,8 @@ export function groceryFailure(reason: GroceryFailure): string {
       return "Add an item before marking the list ordered.";
     case "no-list":
       return "There is no open grocery list.";
+    case "upc":
+      return "That barcode is not a valid UPC or EAN.";
     default: {
       const unreachable: never = reason;
       return unreachable;

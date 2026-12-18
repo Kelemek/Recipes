@@ -118,12 +118,13 @@ export function parseRecipeCard(value: unknown): RecipeCard | null {
   };
 }
 
-export function parseRecipeCards(value: unknown): RecipeCard[] {
-  if (!Array.isArray(value)) return [];
+export function parseRecipeCards(value: unknown): RecipeCard[] | null {
+  if (!Array.isArray(value)) return null;
   const cards: RecipeCard[] = [];
   for (const row of value) {
     const card = parseRecipeCard(row);
-    if (card) cards.push(card);
+    if (!card) return null;
+    cards.push(card);
   }
   return cards;
 }

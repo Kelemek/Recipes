@@ -244,12 +244,38 @@ export function parseMealEntry(value: unknown): MealEntry | null {
   };
 }
 
-export function parseMealEntries(value: unknown): MealEntry[] {
-  if (!Array.isArray(value)) return [];
+export function parseMealEntries(value: unknown): MealEntry[] | null {
+  if (!Array.isArray(value)) return null;
   const entries: MealEntry[] = [];
   for (const row of value) {
     const entry = parseMealEntry(row);
-    if (entry) entries.push(entry);
+    if (!entry) return null;
+    entries.push(entry);
   }
   return entries;
+}
+
+export type MealWriteAck = { ok: true; id: string; noop: boolean } | { ok: false; reason: "empty-title" | "missing" };
+
+export function parseMealWriteAck(value: unknown): MealWriteAck | null {
+  const record = rpcRecord(value);
+  if (!record) return null;
+  if (record.ok === true && typeof record.id === "string" && record.id !== "") {
+    return { ok: true, id: record.id, noop: record.noop === true };
+  }
+  if (record.ok === false && (record.reason === "empty-title" || record.reason === "missing")) {
+    return { ok: false, reason: record.reason };
+  }
+  return null;
+}
+
+function rpcRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value === "string") {
+    try {
+      return rpcRecord(JSON.parse(value));
+    } catch {
+      return null;
+    }
+  }
+  return isRecord(value) ? value : null;
 }

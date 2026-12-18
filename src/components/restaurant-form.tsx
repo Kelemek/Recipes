@@ -1,8 +1,16 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { DEFAULT_ORDER_MEMBERS } from "@/domain/restaurants";
-import type { Restaurant } from "@/domain/restaurants";
+import {
+  DEFAULT_ORDER_MEMBERS,
+  RESTAURANT_CUISINE_MAX,
+  RESTAURANT_MEMBER_MAX,
+  RESTAURANT_MENU_URL_MAX,
+  RESTAURANT_NAME_MAX,
+  RESTAURANT_NOTES_MAX,
+  RESTAURANT_ORDER_MAX,
+  type Restaurant,
+} from "@/domain/restaurants";
 
 export const primaryButton =
   "rounded-md bg-green px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
@@ -104,6 +112,7 @@ export function RestaurantForm({
         <input
           id="restaurant-name"
           type="text"
+          maxLength={RESTAURANT_NAME_MAX}
           value={draft.name}
           autoComplete="off"
           disabled={pending}
@@ -117,6 +126,7 @@ export function RestaurantForm({
         <input
           id="restaurant-notes"
           type="text"
+          maxLength={RESTAURANT_NOTES_MAX}
           value={draft.notes}
           autoComplete="off"
           disabled={pending}
@@ -130,6 +140,7 @@ export function RestaurantForm({
         <input
           id="restaurant-cuisine"
           type="text"
+          maxLength={RESTAURANT_CUISINE_MAX}
           value={draft.cuisine}
           autoComplete="off"
           disabled={pending}
@@ -149,6 +160,7 @@ export function RestaurantForm({
         <input
           id="restaurant-menu-url"
           type="text"
+          maxLength={RESTAURANT_MENU_URL_MAX}
           value={draft.menuUrl}
           autoComplete="off"
           disabled={pending}
@@ -162,12 +174,11 @@ export function RestaurantForm({
           <div key={order.key} className="grid gap-2 rounded-md border border-ink/15 bg-ink/5 p-3">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <label className="sr-only" htmlFor={`restaurant-member-${order.key}`}>
-                  Person&apos;s name
-                </label>
+                <label htmlFor={`restaurant-member-${order.key}`}>Person</label>
                 <input
                   id={`restaurant-member-${order.key}`}
                   type="text"
+                  maxLength={RESTAURANT_MEMBER_MAX}
                   value={order.memberName}
                   autoComplete="off"
                   disabled={pending}
@@ -186,12 +197,13 @@ export function RestaurantForm({
               </button>
             </div>
             <div>
-              <label className="sr-only" htmlFor={`restaurant-order-${order.key}`}>
+              <label htmlFor={`restaurant-order-${order.key}`}>
                 Order for {order.memberName.trim() || "this person"}
               </label>
               <textarea
                 id={`restaurant-order-${order.key}`}
                 rows={orderRows}
+                maxLength={RESTAURANT_ORDER_MAX}
                 value={order.orderText}
                 disabled={pending}
                 placeholder={

@@ -18,15 +18,11 @@ export async function createClient() {
           for (const cookie of cookiesToSet) {
             cookieStore.set(cookie.name, cookie.value, cookie.options);
           }
-        } catch (error) {
-          if (!isReadOnlyCookieError(error)) throw error;
+        } catch {
+          // Server Components cannot write cookies. The proxy renews the session.
         }
         void headers;
       },
     },
   });
-}
-
-function isReadOnlyCookieError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes("Cookies can only be modified");
 }

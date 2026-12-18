@@ -11,6 +11,7 @@
   --backdrop: rgb(44 36 22 / 0.4);
   --lift: #ffffff;
   --on-accent: #f6f1e7;
+  --muted: #5a4e3c;
   color-scheme: light;
 }
 
@@ -25,6 +26,7 @@ html[data-theme="night"] {
   --backdrop: rgb(8 6 4 / 0.72);
   --lift: #3a3228;
   --on-accent: #1e1a15;
+  --muted: #cbbfae;
   color-scheme: dark;
 }
 
@@ -39,6 +41,7 @@ html[data-theme="night"] {
   --color-backdrop: var(--backdrop);
   --color-lift: var(--lift);
   --color-on-accent: var(--on-accent);
+  --color-muted: var(--muted);
   --font-sans: var(--font-source-sans), "Source Sans 3", sans-serif;
   --font-display: var(--font-fraunces), Georgia, serif;
 }

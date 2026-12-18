@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { isIsoDate, monthGrid, planView, rangeLabel, shiftAnchor, weekDates } from "@/domain/calendar";
 import { planHref } from "@/domain/plan-url";
-import { filtersFromSearchParams, type SearchFilterChoices, type SearchFilters } from "@/domain/search";
+import { filtersFromSearchParams, trayIsActive, type SearchFilterChoices, type SearchFilters } from "@/domain/search";
 import type { RecipeCard } from "@/domain/recipes";
 import { PlanBoard } from "@/components/plan-board";
 import { PlanBootstrap } from "@/components/plan-nav";
 import { SearchForm } from "@/components/search-form";
 import { listMeals, listRecipeFilterOptions, searchRecipeCards } from "@/server/queries";
+import { KITCHEN_READ_ERROR } from "@/server/kitchen-error";
 
 const emptyChoices: SearchFilterChoices = { cuisines: [], mainIngredients: [] };
 
@@ -32,16 +33,16 @@ export default async function PlanPage({
   const start = flat[0];
   const end = flat[flat.length - 1];
   const mealsPromise = start && end ? listMeals(start, end) : Promise.resolve([]);
-  const trayPromise =
-    filters.query === ""
-      ? Promise.resolve({ cards: [] as RecipeCard[], message: null as string | null })
-      : searchRecipeCards(filters).then(
-          (cards) => ({ cards, message: null as string | null }),
-          (error: unknown) => ({
-            cards: [] as RecipeCard[],
-            message: error instanceof Error ? error.message : "Search failed.",
-          }),
-        );
+  const trayActive = trayIsActive(filters);
+  const trayPromise = trayActive
+    ? searchRecipeCards(filters).then(
+        (cards) => ({ cards, message: null as string | null }),
+        () => ({
+          cards: [] as RecipeCard[],
+          message: KITCHEN_READ_ERROR,
+        }),
+      )
+    : Promise.resolve({ cards: [] as RecipeCard[], message: null as string | null });
   const choicesPromise = listRecipeFilterOptions().then(
     (value) => ({ value, failed: false }),
     () => ({ value: emptyChoices, failed: true }),
@@ -49,7 +50,8 @@ export default async function PlanPage({
   const [entries, trayResult, choiceResult] = await Promise.all([mealsPromise, trayPromise, choicesPromise]);
   const tray = trayResult.cards;
   const trayMessage = trayResult.message;
-  const controlClass = "rounded-md border border-ink/20 px-3 py-1.5 hover:bg-ink/5";
+  const controlClass =
+    "min-h-11 rounded-md border border-ink/20 px-3 py-1.5 hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -80,7 +82,15 @@ export default async function PlanPage({
       />
       {trayMessage ? <p role="status">{trayMessage}</p> : null}
       {choiceResult.failed ? <p role="status">Cuisine and ingredient choices could not be loaded.</p> : null}
-      <PlanBoard anchor={anchor} view={view} weeks={weeks} entries={entries} tray={tray} searched={filters.query !== ""} />
+      <PlanBoard
+        anchor={anchor}
+        view={view}
+        weeks={weeks}
+        entries={entries}
+        tray={tray}
+        searched={trayActive}
+        filters={filters}
+      />
     </div>
   );
 }

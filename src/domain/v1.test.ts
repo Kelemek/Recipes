@@ -9,7 +9,7 @@ import {
   isAuthSessionCookie,
   SESSION_COOKIE_MAX_AGE_SECONDS,
 } from "@/domain/session-cookie";
-import { monthGrid, weekDates } from "@/domain/calendar";
+import { monthGrid, utcIsoDateMinusOne, weekDates } from "@/domain/calendar";
 import {
   appendMeal,
   applyPlacements,
@@ -25,7 +25,9 @@ import { recipePhotoRewrite } from "@/domain/photos";
 import type { RecipeCard } from "@/domain/recipes";
 import { mealPlanHref } from "@/domain/plan-url";
 import { kitchenSection } from "@/domain/sections";
-import { activeFilterCount, filtersFromSearchParams, mergeSearchHits, planSearch, searchHref } from "@/domain/search";
+import { activeFilterCount, filtersFromSearchParams, mergeSearchHits, parseRecipeFilterOptions, planSearch, searchHref, trayIsActive } from "@/domain/search";
+import { parseMealEntries, parseMealWriteAck } from "@/domain/meals";
+import { parseRecipeCards } from "@/domain/recipes";
 
 function entry(partial: Pick<MealEntry, "id" | "planDate" | "mealType" | "sortOrder"> & Partial<MealEntry>): MealEntry {
   return {
@@ -199,6 +201,34 @@ describe("mergeSearchHits", () => {
   });
 });
 
+describe("tray and parsers", () => {
+  test("opens the plan tray for a query or a filter", () => {
+    expect(
+      trayIsActive({ query: "", course: null, cuisine: null, mainIngredient: null, hideMushrooms: true }),
+    ).toBe(false);
+    expect(
+      trayIsActive({ query: "", course: "Soup", cuisine: null, mainIngredient: null, hideMushrooms: true }),
+    ).toBe(true);
+    expect(
+      trayIsActive({ query: "chicken", course: null, cuisine: null, mainIngredient: null, hideMushrooms: true }),
+    ).toBe(true);
+  });
+
+  test("fails closed on a bad recipe or meal row", () => {
+    expect(parseRecipeCards([{ id: "bad" }])).toBeNull();
+    expect(parseMealEntries([{ id: "bad" }])).toBeNull();
+    expect(parseMealWriteAck({ ok: true, id: "meal-1", noop: true })).toEqual({
+      ok: true,
+      id: "meal-1",
+      noop: true,
+    });
+    expect(parseRecipeFilterOptions({ cuisines: ["Thai"], mainIngredients: ["Tofu"] })).toEqual({
+      cuisines: ["Thai"],
+      mainIngredients: ["Tofu"],
+    });
+  });
+});
+
 describe("meals", () => {
   const lunch = entry({ id: "lunch", planDate: "2026-12-14", mealType: "lunch", sortOrder: 0, title: "Soup" });
   const dinner = entry({
@@ -332,6 +362,10 @@ describe("calendar", () => {
     expect(grid.flat()).toContain("2026-12-01");
     expect(grid.flat()).toContain("2026-12-31");
   });
+
+  test("steps one UTC day back so a local today filter can keep tonight", () => {
+    expect(utcIsoDateMinusOne(new Date("2026-12-19T02:00:00.000Z"))).toBe("2026-12-18");
+  });
 });
 
 describe("otp", () => {
@@ -396,10 +430,10 @@ describe("kitchen sections", () => {
 });
 
 describe("auth paths", () => {
-  test("treats login, auth, photos, and site icons as public", () => {
+  test("treats login, photos, and site icons as public", () => {
     expect(isPublicPath("/photos/foo.webp")).toBe(true);
     expect(isPublicPath("/login")).toBe(true);
-    expect(isPublicPath("/auth/callback")).toBe(true);
+    expect(isPublicPath("/auth/callback")).toBe(false);
     expect(isPublicPath("/favicon.ico")).toBe(true);
     expect(isPublicPath("/icon")).toBe(true);
     expect(isPublicPath("/apple-icon")).toBe(true);

@@ -1,10 +1,21 @@
 "use client";
 
-import { forwardRef, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
+import {
+  forwardRef,
+  useImperativeHandle,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import { useVoiceSearch } from "@/components/use-voice-search";
 
 const micButtonClass =
-  "inline-flex shrink-0 items-center justify-center rounded-md border border-ink/20 px-3 py-1.5 hover:bg-ink/5 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato motion-reduce:transition-none";
+  "inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-ink/20 px-3 hover:bg-ink/5 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato motion-reduce:transition-none";
+
+export type VoiceSearchHandle = {
+  stopListening: () => void;
+};
 
 export const VoiceSearchField = forwardRef(function VoiceSearchField(
   {
@@ -14,6 +25,9 @@ export const VoiceSearchField = forwardRef(function VoiceSearchField(
     className,
     micLabel = { idle: "Search by voice", active: "Stop listening" },
     trailing,
+    transcriptMode = "replace",
+    commitInterim = true,
+    inputRef,
     ...rest
   }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "disabled"> & {
     value: string;
@@ -21,23 +35,30 @@ export const VoiceSearchField = forwardRef(function VoiceSearchField(
     disabled?: boolean;
     micLabel?: { idle: string; active: string };
     trailing?: ReactNode;
+    transcriptMode?: "replace" | "append";
+    commitInterim?: boolean;
+    inputRef?: RefObject<HTMLInputElement | null>;
   },
-  ref: Ref<HTMLInputElement>,
+  ref: Ref<VoiceSearchHandle>,
 ) {
-  const { supported, listening, status, toggleListening, inputProps } = useVoiceSearch({
+  const { supported, listening, status, toggleListening, stopSession, inputProps } = useVoiceSearch({
     value,
     onChange,
     disabled,
+    transcriptMode,
+    commitInterim,
   });
+
+  useImperativeHandle(ref, () => ({ stopListening: stopSession }), [stopSession]);
 
   return (
     <div className="grid min-w-0 gap-1">
       <div className="flex min-w-0 items-stretch gap-2">
         <input
-          ref={ref}
+          ref={inputRef}
           {...rest}
           {...inputProps}
-          className={[className, "min-w-0 flex-1"].filter(Boolean).join(" ")}
+          className={[className, "min-h-11 min-w-0 flex-1"].filter(Boolean).join(" ")}
         />
         {supported ? (
           <button
@@ -54,7 +75,7 @@ export const VoiceSearchField = forwardRef(function VoiceSearchField(
         {trailing}
       </div>
       {status ? (
-        <p className="text-sm text-ink/70" role="status">
+        <p className="text-sm text-muted" role="status">
           {status}
         </p>
       ) : null}

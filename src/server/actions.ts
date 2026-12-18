@@ -18,22 +18,17 @@ import {
   type RestaurantAck,
   type RestaurantInput,
 } from "@/domain/restaurants";
-import {
-  appendMeal,
-  editMeal,
-  isMealType,
-  moveMeal,
-  removeMeal,
-  type MealChange,
-  type PlanResult,
-} from "@/domain/meals";
+import { isMealType, parseMealWriteAck, type MealType, type PlanResult } from "@/domain/meals";
 import { isUuid, type RecipeCard } from "@/domain/recipes";
 import type { SearchFilters } from "@/domain/search";
-import { getMeal, getOpenGroceryList, getRecipe, listGroceryItems, listSlot, searchRecipeCards } from "@/server/queries";
+import { isCompleteOtp, normalizeLoginEmail } from "@/domain/otp";
+import { getOpenGroceryList, listGroceryItems, searchRecipeCards } from "@/server/queries";
 import { currentRequester, currentUserId } from "@/server/session";
 import { createClient } from "@/server/supabase";
+import { kitchenWriteFailure, KITCHEN_WRITE_ERROR, logKitchenError } from "@/server/kitchen-error";
 
 export async function searchRecipes(filters: SearchFilters): Promise<RecipeCard[]> {
+  if ((await currentUserId()) === null) throw new Error("Sign in to search recipes.");
   return searchRecipeCards({
     query: cleanText(filters.query) ?? "",
     course: cleanText(filters.course),
@@ -55,19 +50,22 @@ export async function placeRecipe(input: {
   recipeId: string;
   notes?: string;
 }): Promise<PlanResult> {
-  if (!isIsoDate(input.planDate) || !isMealType(input.mealType)) return { ok: false, reason: "missing" };
-  const recipe = await getRecipe(input.recipeId);
-  if (!recipe) return { ok: false, reason: "missing" };
-  const slot = await listSlot(input.planDate, input.mealType);
-  const result = appendMeal(slot, {
-    kind: "recipe",
-    planDate: input.planDate,
-    mealType: input.mealType,
-    recipeId: recipe.id,
-    title: recipe.title,
-    notes: typeof input.notes === "string" ? input.notes : "",
-  });
-  return commit(result, recipe.id);
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
+  if (!isIsoDate(input.planDate) || !isMealType(input.mealType) || !isUuid(input.recipeId)) {
+    return { ok: false, reason: "missing" };
+  }
+  return mealWrite(
+    "place_meal_entry",
+    {
+      p_plan_date: input.planDate,
+      p_meal_type: input.mealType,
+      p_recipe_id: input.recipeId,
+      p_title: "",
+      p_notes: typeof input.notes === "string" ? input.notes : "",
+    },
+    input.recipeId,
+    { kind: "insert", planDate: input.planDate, mealType: input.mealType, recipeId: input.recipeId },
+  );
 }
 
 export async function placeNote(input: {
@@ -76,37 +74,50 @@ export async function placeNote(input: {
   title: string;
   notes: string;
 }): Promise<PlanResult> {
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   if (!isIsoDate(input.planDate) || !isMealType(input.mealType)) return { ok: false, reason: "missing" };
-  const slot = await listSlot(input.planDate, input.mealType);
-  const result = appendMeal(slot, {
-    kind: "note",
-    planDate: input.planDate,
-    mealType: input.mealType,
-    title: input.title,
-    notes: input.notes,
-  });
-  return commit(result, null);
+  return mealWrite(
+    "place_meal_entry",
+    {
+      p_plan_date: input.planDate,
+      p_meal_type: input.mealType,
+      p_recipe_id: null,
+      p_title: input.title,
+      p_notes: input.notes,
+    },
+    null,
+    { kind: "insert", planDate: input.planDate, mealType: input.mealType, recipeId: null },
+  );
 }
 
 export async function moveEntry(input: { id: string; planDate: string; mealType: string }): Promise<PlanResult> {
-  if (!isIsoDate(input.planDate) || !isMealType(input.mealType)) return { ok: false, reason: "missing" };
-  const current = await getMeal(input.id);
-  const slot = await listSlot(input.planDate, input.mealType);
-  const entries = current && !slot.some((entry) => entry.id === current.id) ? [...slot, current] : slot;
-  const result = moveMeal(entries, input.id, input.planDate, input.mealType);
-  return commit(result, current?.recipeId ?? null);
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
+  if (!isUuid(input.id) || !isIsoDate(input.planDate) || !isMealType(input.mealType)) {
+    return { ok: false, reason: "missing" };
+  }
+  return mealWrite(
+    "move_meal_entry",
+    { p_id: input.id, p_plan_date: input.planDate, p_meal_type: input.mealType },
+    null,
+    { kind: "move", id: input.id, planDate: input.planDate, mealType: input.mealType },
+  );
 }
 
 export async function editEntry(input: { id: string; title: string; notes: string }): Promise<PlanResult> {
-  const current = await getMeal(input.id);
-  const result = editMeal(current ? [current] : [], input.id, input.title, input.notes);
-  return commit(result, current?.recipeId ?? null);
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
+  if (!isUuid(input.id)) return { ok: false, reason: "missing" };
+  return mealWrite(
+    "edit_meal_entry",
+    { p_id: input.id, p_title: input.title, p_notes: input.notes },
+    null,
+    { kind: "edit", id: input.id, title: input.title.trim(), notes: input.notes.trim() },
+  );
 }
 
 export async function removeEntry(input: { id: string }): Promise<PlanResult> {
-  const current = await getMeal(input.id);
-  const result = removeMeal(current ? [current] : [], input.id);
-  return commit(result, current?.recipeId ?? null);
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
+  if (!isUuid(input.id)) return { ok: false, reason: "missing" };
+  return mealWrite("remove_meal_entry", { p_id: input.id }, null, { kind: "remove", id: input.id });
 }
 
 export async function addRecipeToPlan(_previous: PlanResult | null, formData: FormData): Promise<PlanResult> {
@@ -123,14 +134,42 @@ export async function signOut(): Promise<void> {
   redirect("/login");
 }
 
+export async function verifyLoginCode(
+  email: string,
+  token: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const normalized = normalizeLoginEmail(email);
+  if (normalized === "" || !isCompleteOtp(token)) {
+    return { ok: false, message: "That code is not right. Check the email and try again." };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.auth.verifyOtp({
+    email: normalized,
+    token,
+    type: "email",
+  });
+  if (error) return { ok: false, message: "That code is not right. Check the email and try again." };
+  const { data: member, error: memberError } = await supabase.rpc("is_kitchen_member");
+  if (memberError || member !== true) {
+    await supabase.auth.signOut();
+    return { ok: false, message: "This kitchen is invite-only." };
+  }
+  return { ok: true };
+}
+
 export async function addGroceryItem(name: string, upc?: string | null): Promise<GroceryAck> {
+  if ((await currentRequester()) === null) return { ok: false, reason: "missing" };
   const cleaned = cleanGroceryName(name);
   if (!cleaned.ok) return cleaned;
-  const requester = await currentRequester();
+  let cleanedUpc: string | null = null;
+  if (typeof upc === "string" && upc.trim() !== "") {
+    cleanedUpc = cleanGroceryUpc(upc);
+    if (cleanedUpc === null) return { ok: false, reason: "upc" };
+  }
   return groceryCall("add_grocery_item", {
     p_name: cleaned.name,
-    p_requested_label: requester?.label ?? null,
-    p_upc: typeof upc === "string" ? cleanGroceryUpc(upc) : null,
+    p_requested_label: null,
+    p_upc: cleanedUpc,
   });
 }
 
@@ -143,6 +182,7 @@ export async function unholdGroceryItem(id: string): Promise<GroceryAck> {
 }
 
 export async function renameGroceryItem(id: string, name: string): Promise<GroceryAck> {
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   if (!isUuid(id)) return { ok: false, reason: "missing" };
   const cleaned = cleanGroceryName(name);
   if (!cleaned.ok) return cleaned;
@@ -150,20 +190,25 @@ export async function renameGroceryItem(id: string, name: string): Promise<Groce
 }
 
 export async function deleteGroceryItem(id: string): Promise<GroceryAck> {
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   if (!isUuid(id)) return { ok: false, reason: "missing" };
   return groceryCall("delete_grocery_item", { p_id: id });
 }
 
 export async function orderGroceryList(): Promise<GroceryOrderResult> {
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   const list = await getOpenGroceryList();
   const items = list ? await listGroceryItems(list.id) : [];
   const planned = planGroceryOrder(list, items);
   if (!planned.ok) return planned;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("order_grocery_list");
-  if (error) throw new Error(error.message);
+  if (error) kitchenWriteFailure("order grocery", error);
   const parsed = parseGroceryOrder(data);
-  if (!parsed) throw new Error("Unexpected grocery response.");
+  if (!parsed) {
+    logKitchenError("order grocery", "unexpected grocery response");
+    throw new Error(KITCHEN_WRITE_ERROR);
+  }
   revalidatePath("/grocery");
   return parsed;
 }
@@ -180,16 +225,21 @@ async function groceryCall(
     p_held?: boolean;
   },
 ): Promise<GroceryAck> {
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(fn, args);
-  if (error) throw new Error(error.message);
+  if (error) kitchenWriteFailure(fn, error);
   const parsed = parseGroceryAck(data);
-  if (!parsed) throw new Error("Unexpected grocery response.");
+  if (!parsed) {
+    logKitchenError(fn, "unexpected grocery response");
+    throw new Error(KITCHEN_WRITE_ERROR);
+  }
   revalidatePath("/grocery");
   return parsed;
 }
 
 export async function saveRestaurant(input: RestaurantInput): Promise<RestaurantAck> {
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   const prepared = prepareRestaurantWrite(input);
   if (!prepared.ok) return prepared;
   const supabase = await createClient();
@@ -205,39 +255,51 @@ export async function saveRestaurant(input: RestaurantInput): Promise<Restaurant
       orderText: order.orderText,
     })),
   });
-  if (error) throw new Error(error.message);
+  if (error) kitchenWriteFailure("save restaurant", error);
   const parsed = parseRestaurantAck(data);
-  if (!parsed) throw new Error("Unexpected restaurant response.");
+  if (!parsed) {
+    logKitchenError("save restaurant", "unexpected restaurant response");
+    throw new Error(KITCHEN_WRITE_ERROR);
+  }
   revalidatePath("/restaurants");
   if (parsed.ok) revalidatePath(`/restaurants/${parsed.id}`);
   return parsed;
 }
 
 export async function markRestaurantOrdered(id: string): Promise<RestaurantAck> {
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   if (!isUuid(id)) return { ok: false, reason: "missing" };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("mark_restaurant_ordered", { p_id: id });
-  if (error) throw new Error(error.message);
+  if (error) kitchenWriteFailure("mark restaurant ordered", error);
   const parsed = parseRestaurantAck(data);
-  if (!parsed) throw new Error("Unexpected restaurant response.");
+  if (!parsed) {
+    logKitchenError("mark restaurant ordered", "unexpected restaurant response");
+    throw new Error(KITCHEN_WRITE_ERROR);
+  }
   revalidatePath("/restaurants");
   revalidatePath(`/restaurants/${id}`);
   return parsed;
 }
 
 export async function deleteRestaurant(id: string): Promise<RestaurantAck> {
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   if (!isUuid(id)) return { ok: false, reason: "missing" };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("delete_restaurant", { p_id: id });
-  if (error) throw new Error(error.message);
+  if (error) kitchenWriteFailure("delete restaurant", error);
   const parsed = parseRestaurantAck(data);
-  if (!parsed) throw new Error("Unexpected restaurant response.");
+  if (!parsed) {
+    logKitchenError("delete restaurant", "unexpected restaurant response");
+    throw new Error(KITCHEN_WRITE_ERROR);
+  }
   revalidatePath("/restaurants");
   revalidatePath(`/restaurants/${id}`);
   return parsed;
 }
 
 async function setGroceryItemHeld(id: string, held: boolean): Promise<GroceryAck> {
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   if (!isUuid(id)) return { ok: false, reason: "missing" };
   return groceryCall("set_grocery_item_held", { p_id: id, p_held: held });
 }
@@ -247,64 +309,62 @@ function formString(formData: FormData, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
-async function commit(result: PlanResult, recipeId: string | null): Promise<PlanResult> {
-  if (!result.ok || result.change.kind === "noop") return result;
-  await persist(result.change);
+type MealFn = "place_meal_entry" | "move_meal_entry" | "edit_meal_entry" | "remove_meal_entry";
+
+async function mealWrite(
+  fn: MealFn,
+  args: Record<string, string | null>,
+  recipeId: string | null,
+  change:
+    | { kind: "insert"; planDate: string; mealType: MealType; recipeId: string | null }
+    | { kind: "move"; id: string; planDate: string; mealType: MealType }
+    | { kind: "edit"; id: string; title: string; notes: string }
+    | { kind: "remove"; id: string },
+): Promise<PlanResult> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) kitchenWriteFailure(fn, error);
+  const parsed = parseMealWriteAck(data);
+  if (!parsed) {
+    logKitchenError(fn, "unexpected meal response");
+    throw new Error(KITCHEN_WRITE_ERROR);
+  }
+  if (!parsed.ok) return parsed;
   revalidatePath("/plan");
   if (recipeId) revalidatePath(`/recipes/${recipeId}`);
-  return result;
-}
-
-async function persist(change: MealChange): Promise<void> {
-  const supabase = await createClient();
-  const userId = await currentUserId();
+  if (parsed.noop) return { ok: true, change: { kind: "noop" } };
   switch (change.kind) {
-    case "noop":
-      return;
-    case "insert": {
-      const { error } = await supabase.from("meal_plan_entries").insert({
-        plan_date: change.planDate,
-        meal_type: change.mealType,
-        recipe_id: change.recipeId,
-        title: change.title,
-        notes: change.notes === "" ? null : change.notes,
-        sort_order: change.sortOrder,
-        created_by: userId,
-      });
-      if (error) throw new Error(error.message);
-      return;
-    }
-    case "move": {
-      const { error } = await supabase
-        .from("meal_plan_entries")
-        .update({
-          plan_date: change.planDate,
-          meal_type: change.mealType,
-          sort_order: change.sortOrder,
-        })
-        .eq("id", change.id);
-      if (error) throw new Error(error.message);
-      return;
-    }
-    case "edit": {
-      const { error } = await supabase
-        .from("meal_plan_entries")
-        .update({
-          title: change.title,
-          notes: change.notes === "" ? null : change.notes,
-        })
-        .eq("id", change.id);
-      if (error) throw new Error(error.message);
-      return;
-    }
-    case "remove": {
-      const { error } = await supabase.from("meal_plan_entries").delete().eq("id", change.id);
-      if (error) throw new Error(error.message);
-      return;
-    }
+    case "insert":
+      return {
+        ok: true,
+        change: {
+          kind: "insert",
+          planDate: change.planDate,
+          mealType: change.mealType,
+          recipeId: change.recipeId,
+          title: "",
+          notes: "",
+          sortOrder: 0,
+        },
+      };
+    case "move":
+      return {
+        ok: true,
+        change: {
+          kind: "move",
+          id: change.id,
+          planDate: change.planDate,
+          mealType: change.mealType,
+          sortOrder: 0,
+        },
+      };
+    case "edit":
+      return { ok: true, change: { kind: "edit", id: change.id, title: change.title, notes: change.notes } };
+    case "remove":
+      return { ok: true, change: { kind: "remove", id: change.id } };
     default: {
       const unreachable: never = change;
-      throw new Error(unreachable);
+      return unreachable;
     }
   }
 }

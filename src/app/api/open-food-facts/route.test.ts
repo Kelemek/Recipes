@@ -4,10 +4,12 @@ import { GET } from "@/app/api/open-food-facts/route";
 
 const session = vi.hoisted(() => ({
   hasSession: vi.fn(async () => true),
+  currentUserId: vi.fn(async () => "user-1"),
 }));
 
 vi.mock("@/server/session", () => ({
   hasSession: session.hasSession,
+  currentUserId: session.currentUserId,
 }));
 
 function call(barcode: string) {
@@ -27,6 +29,8 @@ describe("GET /api/open-food-facts", () => {
   beforeEach(() => {
     session.hasSession.mockReset();
     session.hasSession.mockResolvedValue(true);
+    session.currentUserId.mockReset();
+    session.currentUserId.mockResolvedValue(`user-${Math.random()}`);
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
   });
@@ -97,5 +101,19 @@ describe("GET /api/open-food-facts", () => {
     const failed = await call("0012000161152");
     expect(failed.status).toBe(502);
     expect(await failed.json()).toEqual({ error: openFoodFactsMessage.failed });
+  });
+
+  test("limits lookups for one signed-in kitchen member", async () => {
+    session.currentUserId.mockResolvedValue("rate-user");
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(jsonResponse(200, { status: 0, status_verbose: "product not found" })),
+    );
+    for (let i = 0; i < 20; i += 1) {
+      expect((await call("0012000161152")).status).toBe(404);
+    }
+    const limited = await call("0012000161152");
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: openFoodFactsMessage.rateLimit });
+    expect(fetchMock).toHaveBeenCalledTimes(20);
   });
 });

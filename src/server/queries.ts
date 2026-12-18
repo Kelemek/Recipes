@@ -4,6 +4,7 @@ import {
   SEARCH_LEG_LIMIT,
   SEARCH_PAGE_LIMIT,
   mergeSearchHits,
+  parseRecipeFilterOptions,
   planSearch,
   type SearchFilterChoices,
   type SearchFilters,
@@ -21,6 +22,7 @@ import {
   type GrocerySuggestion,
 } from "@/domain/grocery";
 import { parseCuisineRows, parseRestaurant, parseRestaurants, type Restaurant } from "@/domain/restaurants";
+import { kitchenReadFailure, KITCHEN_READ_ERROR, logKitchenError } from "@/server/kitchen-error";
 
 const CARD_COLUMNS = "id, title, course, photo_path, total_time, has_mushrooms";
 const DETAIL_COLUMNS =
@@ -30,14 +32,16 @@ const GROCERY_LIST_COLUMNS = "id, status";
 const GROCERY_ITEM_COLUMNS = "id, list_id, name, held, requested_by, requested_label, upc";
 const RESTAURANT_COLUMNS =
   "id, name, notes, cuisine, menu_url, times_ordered, restaurant_orders(id, member_name, order_text, sort_order)";
-const FACET_PAGE_SIZE = 1000;
-const FACET_MAX_PAGES = 8;
-const FACET_VALUE_LIMIT = 120;
 
 async function rows(result: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<RecipeCard[]> {
   const { data, error } = await result;
-  if (error) throw new Error(error.message);
-  return parseRecipeCards(data);
+  if (error) kitchenReadFailure("recipes", error);
+  const cards = parseRecipeCards(data);
+  if (!cards) {
+    logKitchenError("recipes", "unexpected recipe cards");
+    throw new Error(KITCHEN_READ_ERROR);
+  }
+  return cards;
 }
 
 export type RecipePageResult = PageWindow & {
@@ -142,9 +146,14 @@ async function fetchSimple(
     .order("title", { ascending: true })
     .order("id", { ascending: true })
     .range(offset, offset + size - 1);
-  if (error) throw new Error(error.message);
-  if (count === null) throw new Error("Search did not return a total.");
-  return { cards: parseRecipeCards(data), total: count };
+  if (error) kitchenReadFailure("recipes", error);
+  if (count === null) throw new Error(KITCHEN_READ_ERROR);
+  const cards = parseRecipeCards(data);
+  if (!cards) {
+    logKitchenError("recipes", "unexpected recipe cards");
+    throw new Error(KITCHEN_READ_ERROR);
+  }
+  return { cards, total: count };
 }
 
 async function loadTextPage(
@@ -153,8 +162,6 @@ async function loadTextPage(
   requestedPage: number,
   size: PageSize,
 ): Promise<RecipePageResult> {
-  // Title matches, then other websearch hits, then prefix hits that are neither.
-  // The counts are disjoint, so a page can walk that order past the old 48 cap.
   const tiers: SearchTier[] = plan.prefix === null ? ["title", "web"] : ["title", "web", "prefix"];
   const counts = await Promise.all(tiers.map((tier) => countTier(supabase, plan, tier)));
   const total = counts.reduce((sum, count) => sum + count, 0);
@@ -164,7 +171,7 @@ async function loadTextPage(
   const groups = await Promise.all(
     spans.map((span) => {
       const tier = tiers[span.tier];
-      if (tier === undefined) throw new Error("Search page was out of range.");
+      if (tier === undefined) throw new Error(KITCHEN_READ_ERROR);
       return fetchTier(supabase, plan, tier, span.offset, span.limit);
     }),
   );
@@ -175,8 +182,8 @@ async function countTier(supabase: RecipeClient, plan: TextPlan, tier: SearchTie
   let query = supabase.from("recipes").select("id", { count: "exact", head: true });
   query = scopeRecipes(query, plan);
   const { count, error } = await applyTier(query, plan, tier);
-  if (error) throw new Error(error.message);
-  if (count === null) throw new Error("Search did not return a total.");
+  if (error) kitchenReadFailure("recipes", error);
+  if (count === null) throw new Error(KITCHEN_READ_ERROR);
   return count;
 }
 
@@ -241,65 +248,16 @@ function applyTier<
   }
 }
 
-type FacetColumn = "cuisine" | "main_ingredient";
-
 export async function listRecipeFilterOptions(): Promise<SearchFilterChoices> {
   const supabase = await createClient();
-  const [cuisines, mainIngredients] = await Promise.all([
-    distinctRecipeText(supabase, "cuisine"),
-    distinctRecipeText(supabase, "main_ingredient"),
-  ]);
-  return { cuisines, mainIngredients };
-}
-
-async function distinctRecipeText(supabase: RecipeClient, column: FacetColumn): Promise<string[]> {
-  // Pages are ordered, so one common value can fill a page. The next page
-  // starts after that value instead of rereading it.
-  const found: string[] = [];
-  const seen = new Set<string>();
-  let after: string | null = null;
-  for (let page = 0; page < FACET_MAX_PAGES && found.length < FACET_VALUE_LIMIT; page += 1) {
-    let query = supabase
-      .from("recipes")
-      .select(column)
-      .not(column, "is", null)
-      .neq(column, "")
-      .order(column, { ascending: true })
-      .limit(FACET_PAGE_SIZE);
-    if (after !== null) query = query.gt(column, after);
-    const { data, error } = await query;
-    if (error) throw new Error(error.message);
-    const batch = facetBatch(data, column);
-    if (batch.values.length === 0 && batch.cursor === null) break;
-    for (const value of batch.values) {
-      if (seen.has(value)) continue;
-      seen.add(value);
-      found.push(value);
-      if (found.length === FACET_VALUE_LIMIT) break;
-    }
-    if (batch.cursor === null || batch.cursor === after || !batch.full) break;
-    after = batch.cursor;
+  const { data, error } = await supabase.rpc("list_recipe_filter_options");
+  if (error) kitchenReadFailure("recipe filters", error);
+  const parsed = parseRecipeFilterOptions(data);
+  if (!parsed) {
+    logKitchenError("recipe filters", "unexpected filter options");
+    throw new Error(KITCHEN_READ_ERROR);
   }
-  found.sort((left, right) => left.localeCompare(right, "en", { sensitivity: "base" }));
-  return found;
-}
-
-function facetBatch(
-  data: unknown,
-  column: FacetColumn,
-): { values: string[]; cursor: string | null; full: boolean } {
-  if (!Array.isArray(data)) return { values: [], cursor: null, full: false };
-  const values: string[] = [];
-  let cursor: string | null = null;
-  for (const row of data) {
-    if (typeof row !== "object" || row === null) continue;
-    const raw = (row as Record<string, unknown>)[column];
-    if (typeof raw !== "string") continue;
-    cursor = raw;
-    const trimmed = raw.trim();
-    if (trimmed !== "") values.push(trimmed);
-  }
-  return { values, cursor, full: data.length === FACET_PAGE_SIZE };
+  return parsed;
 }
 
 function uniqueCards(groups: readonly (readonly RecipeCard[])[]): RecipeCard[] {
@@ -319,7 +277,7 @@ export async function getRecipe(id: string): Promise<RecipeDetail | null> {
   if (!isUuid(id)) return null;
   const supabase = await createClient();
   const { data, error } = await supabase.from("recipes").select(DETAIL_COLUMNS).eq("id", id).maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) kitchenReadFailure("recipe", error);
   return parseRecipeDetail(data);
 }
 
@@ -331,8 +289,8 @@ export async function listMeals(start: string, end: string): Promise<MealEntry[]
     .gte("plan_date", start)
     .lte("plan_date", end)
     .order("sort_order", { ascending: true });
-  if (error) throw new Error(error.message);
-  return parseMealEntries(data);
+  if (error) kitchenReadFailure("meals", error);
+  return mealRows(data);
 }
 
 export async function listSlot(planDate: string, mealType: MealType): Promise<MealEntry[]> {
@@ -343,15 +301,15 @@ export async function listSlot(planDate: string, mealType: MealType): Promise<Me
     .eq("plan_date", planDate)
     .eq("meal_type", mealType)
     .order("sort_order", { ascending: true });
-  if (error) throw new Error(error.message);
-  return parseMealEntries(data);
+  if (error) kitchenReadFailure("slot", error);
+  return mealRows(data);
 }
 
 export async function getMeal(id: string): Promise<MealEntry | null> {
   if (!isUuid(id)) return null;
   const supabase = await createClient();
   const { data, error } = await supabase.from("meal_plan_entries").select(MEAL_COLUMNS).eq("id", id).maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) kitchenReadFailure("meal", error);
   return parseMealEntry(data);
 }
 
@@ -362,10 +320,13 @@ export async function getOpenGroceryList(): Promise<GroceryList | null> {
     .select(GROCERY_LIST_COLUMNS)
     .eq("status", "open")
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) kitchenReadFailure("grocery list", error);
   if (data === null) return null;
   const list = parseGroceryList(data);
-  if (!list) throw new Error("Unexpected grocery list.");
+  if (!list) {
+    logKitchenError("grocery list", "unexpected grocery list");
+    throw new Error(KITCHEN_READ_ERROR);
+  }
   return list;
 }
 
@@ -377,25 +338,31 @@ export async function listGroceryItems(listId: string): Promise<GroceryItem[]> {
     .eq("list_id", listId)
     .order("created_at", { ascending: true })
     .order("id", { ascending: true });
-  if (error) throw new Error(error.message);
+  if (error) kitchenReadFailure("grocery items", error);
   const items = parseGroceryItems(data);
-  if (!items) throw new Error("Unexpected grocery items.");
+  if (!items) {
+    logKitchenError("grocery items", "unexpected grocery items");
+    throw new Error(KITCHEN_READ_ERROR);
+  }
   return items;
 }
 
 export async function listRestaurantCuisines(): Promise<string[]> {
   const supabase = await createClient();
   const { data, error } = await supabase.from("restaurants").select("cuisine");
-  if (error) throw new Error(error.message);
+  if (error) kitchenReadFailure("restaurant cuisines", error);
   return parseCuisineRows(data);
 }
 
 export async function listRestaurants(): Promise<Restaurant[]> {
   const supabase = await createClient();
   const { data, error } = await supabase.from("restaurants").select(RESTAURANT_COLUMNS);
-  if (error) throw new Error(error.message);
+  if (error) kitchenReadFailure("restaurants", error);
   const restaurants = parseRestaurants(data);
-  if (!restaurants) throw new Error("Unexpected restaurants.");
+  if (!restaurants) {
+    logKitchenError("restaurants", "unexpected restaurants");
+    throw new Error(KITCHEN_READ_ERROR);
+  }
   return restaurants;
 }
 
@@ -403,10 +370,13 @@ export async function getRestaurant(id: string): Promise<Restaurant | null> {
   if (!isUuid(id)) return null;
   const supabase = await createClient();
   const { data, error } = await supabase.from("restaurants").select(RESTAURANT_COLUMNS).eq("id", id).maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) kitchenReadFailure("restaurant", error);
   if (data === null) return null;
   const restaurant = parseRestaurant(data);
-  if (!restaurant) throw new Error("Unexpected restaurant.");
+  if (!restaurant) {
+    logKitchenError("restaurant", "unexpected restaurant");
+    throw new Error(KITCHEN_READ_ERROR);
+  }
   return restaurant;
 }
 
@@ -418,7 +388,7 @@ export async function listGrocerySuggestions(): Promise<GrocerySuggestion[]> {
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(400);
-  if (error) throw new Error(error.message);
+  if (error) kitchenReadFailure("grocery history", error);
   return grocerySuggestionsFromRows(groceryHistoryFromRows(data));
 }
 
@@ -432,6 +402,15 @@ export async function listUpcomingMeals(recipeId: string, fromDate: string): Pro
     .gte("plan_date", fromDate)
     .order("plan_date", { ascending: true })
     .order("sort_order", { ascending: true });
-  if (error) throw new Error(error.message);
-  return parseMealEntries(data);
+  if (error) kitchenReadFailure("upcoming meals", error);
+  return mealRows(data);
+}
+
+function mealRows(data: unknown): MealEntry[] {
+  const entries = parseMealEntries(data);
+  if (!entries) {
+    logKitchenError("meals", "unexpected meal rows");
+    throw new Error(KITCHEN_READ_ERROR);
+  }
+  return entries;
 }

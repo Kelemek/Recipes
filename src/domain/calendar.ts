@@ -120,6 +120,12 @@ export function utcIsoDate(date: Date): string {
   return formatUtc(date);
 }
 
+export function utcIsoDateMinusOne(date: Date): string {
+  const shifted = new Date(date.getTime());
+  shifted.setUTCDate(shifted.getUTCDate() - 1);
+  return formatUtc(shifted);
+}
+
 export function weekdayName(iso: string): string {
   const parsed = parts(iso);
   if (!parsed) return "";

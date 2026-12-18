@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,17 +22,25 @@ import {
   quietButton,
   type RestaurantDraft,
 } from "@/components/restaurant-form";
+import { FilterToggle } from "@/components/filter-toggle";
 import { RestaurantMenuLink } from "@/components/restaurant-menu-link";
 import { VoiceSearchField } from "@/components/voice-search-field";
 
-const filterButtonClass =
-  "w-full shrink-0 whitespace-nowrap rounded-md border border-ink/20 px-3 py-1.5 hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato sm:w-auto";
-
-export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
+export function RestaurantList({
+  restaurants,
+  initialQuery = "",
+  initialCuisine = "",
+  initialTimes = "any",
+}: {
+  restaurants: Restaurant[];
+  initialQuery?: string;
+  initialCuisine?: string;
+  initialTimes?: TimesOrderedFilter;
+}) {
   const router = useRouter();
-  const [query, setQuery] = useState("");
-  const [cuisine, setCuisine] = useState("");
-  const [timesOrdered, setTimesOrdered] = useState<TimesOrderedFilter>("any");
+  const [query, setQuery] = useState(initialQuery);
+  const [cuisine, setCuisine] = useState(initialCuisine);
+  const [timesOrdered, setTimesOrdered] = useState<TimesOrderedFilter>(initialTimes);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [draft, setDraft] = useState<RestaurantDraft | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -45,6 +53,17 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
   };
   const filterCount = activeRestaurantFilterCount(filters);
   const shown = visibleRestaurants(restaurants, filters);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (query.trim() !== "") params.set("q", query.trim());
+    if (cuisine.trim() !== "") params.set("u", cuisine.trim());
+    if (timesOrdered !== "any") params.set("t", timesOrdered);
+    const search = params.toString();
+    const href = search === "" ? "/restaurants" : `/restaurants?${search}`;
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (current !== href) router.replace(href, { scroll: false });
+  }, [cuisine, query, router, timesOrdered]);
 
   async function save(next: RestaurantDraft) {
     if (pending) return;
@@ -104,7 +123,7 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-4xl">Restaurant orders</h1>
-          <p className="text-ink/70">
+          <p className="text-muted">
             {shown.length} of {restaurants.length} places
           </p>
         </div>
@@ -132,15 +151,12 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
               onChange={setQuery}
             />
           </div>
-          <button
-            type="button"
-            className={`${filterButtonClass} ${filtersOpen || filterCount > 0 ? "bg-ink/5" : ""}`}
-            aria-expanded={filtersOpen}
-            aria-controls="restaurant-filters"
+          <FilterToggle
+            open={filtersOpen}
+            count={filterCount}
+            controls="restaurant-filters"
             onClick={() => setFiltersOpen((current) => !current)}
-          >
-            {filterCount > 0 ? `Filters (${filterCount})` : "Filters"}
-          </button>
+          />
           {query !== "" ? (
             <button type="button" className={quietButton} onClick={() => setQuery("")}>
               Clear
@@ -197,16 +213,17 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
               >
                 <span className="grid gap-1">
                   <span className="text-[19px] font-semibold">{restaurant.name}</span>
-                  {restaurant.cuisine ? <span className="text-sm text-ink/60">{restaurant.cuisine}</span> : null}
-                  <span className="text-sm text-ink/70">
-                    {members.length > 0 ? members.join(" · ") : "No orders filled in yet"}
+                  {restaurant.cuisine ? <span className="text-sm text-muted">{restaurant.cuisine}</span> : null}
+                  <span className="text-sm text-muted">
+                    {members.length > 0 ? `Orders: ${members.join(" · ")}` : "No orders filled in yet"}
                   </span>
-                  <span className="text-sm text-ink/70">{timesOrderedLabel(restaurant.timesOrdered)}</span>
+                  <span className="text-sm text-muted">{timesOrderedLabel(restaurant.timesOrdered)}</span>
                 </span>
               </Link>
               {restaurant.menuUrl ? (
                 <RestaurantMenuLink
                   menuUrl={restaurant.menuUrl}
+                  name={restaurant.name}
                   onClick={(event) => event.stopPropagation()}
                 />
               ) : null}
