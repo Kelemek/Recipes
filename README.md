@@ -10,9 +10,9 @@ Recipe photos are served from this app at `/photos/...`. Next.js rewrites that p
 
 ## Grocery list
 
-Signed-in people on the invite list share one open list at `/grocery`. The tab label is **Grocery list**. An item is a name. **Hold** grays that row and leaves it on the open list. **Unhold** makes it active again. **Ordered** closes the list: items that were not held stay on the closed list as what was purchased, and held items move onto a new open list as active (`held = false`). If nothing was held, no new list is opened until the next item is added.
+Signed-in people on the invite list share one open list at `/grocery`. The tab label is **Grocery list**. An item is a name. **Scan**, beside the item field, opens the camera and reads a UPC or EAN barcode. The name is filled from Open Food Facts, and you can edit it before **Add**. History suggestions stay on the item field. **Hold** grays that row and leaves it on the open list. **Unhold** makes it active again. **Ordered** closes the list: items that were not held stay on the closed list as what was purchased, and held items move onto a new open list as active (`held = false`). If nothing was held, no new list is opened until the next item is added.
 
-Apply `supabase/migrations/20261217200000_grocery_list.sql` on Supabase project `jlfafedgfvkkbwcxfkdh` before the page can read or write those tables. The app does not publish a grocery HTTP API.
+Apply `supabase/migrations/20261217200000_grocery_list.sql` on Supabase project `jlfafedgfvkkbwcxfkdh` before the page can read or write those tables. Saving an item still goes through the grocery database functions. **Scan** looks up a barcode with `GET /api/open-food-facts`, which calls Open Food Facts and does not need an API key.
 
 Grokbot reads the open list with the Supabase MCP `execute_sql` tool on that project:
 
@@ -44,8 +44,6 @@ npm install
 ```
 
 Copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` plus `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. If the publishable key is unset, the app reads `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-
-USDA search uses `USDA_FDC_API_KEY` when it is set, and `DEMO_KEY` when it is not. A data.gov key allows 1000 requests per hour. Set that variable in Vercel for the deployed app.
 
 Start the dev server:
 
