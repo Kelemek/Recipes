@@ -17,9 +17,9 @@ export function AddToPlanForm({ recipeId }: { recipeId: string }) {
   }, [state, router]);
 
   return (
-    <form action={submit} className="grid gap-3 sm:grid-cols-2">
+    <form action={submit} className="grid min-w-0 gap-3 sm:grid-cols-2">
       <input type="hidden" name="recipeId" value={recipeId} />
-      <div>
+      <div className="min-w-0">
         <label htmlFor="plan-date">Date</label>
         <input id="plan-date" name="planDate" type="date" required value={date} onChange={(event) => setChosen(event.target.value)} />
       </div>

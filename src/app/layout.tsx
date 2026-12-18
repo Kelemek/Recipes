@@ -38,7 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ThemeSync />
         {signedIn ? <Header /> : null}
         <div
-          className={`mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-6 ${
+          className={`mx-auto flex w-full min-w-0 max-w-5xl flex-1 flex-col px-4 pt-6 ${
             signedIn ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-6" : "pb-6"
           }`}
         >

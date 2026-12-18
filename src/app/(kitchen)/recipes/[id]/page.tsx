@@ -24,7 +24,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   const [recipe, upcoming] = await Promise.all([getRecipe(id), listUpcomingMeals(id, today)]);
   if (!recipe) notFound();
   return (
-    <article className="grid gap-6">
+    <article className="grid min-w-0 gap-6">
       <RecipePhoto title={recipe.title} photoPath={recipe.photoPath} className="h-72 rounded-lg" />
       <header className="grid gap-2">
         <h1 className="text-4xl">{recipe.title}</h1>
@@ -63,7 +63,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
         </ul>
       ) : null}
       <NutritionList nutrition={recipe.nutrition} />
-      <section className="grid gap-3">
+      <section className="grid min-w-0 gap-3">
         <h2 className="text-2xl">On the plan</h2>
         {upcoming.length === 0 ? <p>Nothing planned yet.</p> : null}
         <ul className="grid gap-2">
