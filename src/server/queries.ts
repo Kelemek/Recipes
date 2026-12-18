@@ -12,12 +12,13 @@ import {
 import { isUuid, parseRecipeCards, parseRecipeDetail, type RecipeCard, type RecipeDetail } from "@/domain/recipes";
 import { parseMealEntries, parseMealEntry, type MealEntry, type MealType } from "@/domain/meals";
 import {
-  groceryNamesFromRows,
+  groceryHistoryFromRows,
+  grocerySuggestionsFromRows,
   parseGroceryItems,
   parseGroceryList,
-  suggestGroceryNames,
   type GroceryItem,
   type GroceryList,
+  type GrocerySuggestion,
 } from "@/domain/grocery";
 import { parseCuisineRows, parseRestaurant, parseRestaurants, type Restaurant } from "@/domain/restaurants";
 
@@ -26,7 +27,7 @@ const DETAIL_COLUMNS =
   "id, title, course, photo_path, total_time, has_mushrooms, cuisine, main_ingredient, description, source, url, url_host, prep_time, cook_time, servings, yield, ingredients, directions, tags, rating, nutrition";
 const MEAL_COLUMNS = "id, plan_date, meal_type, recipe_id, title, notes, sort_order";
 const GROCERY_LIST_COLUMNS = "id, status";
-const GROCERY_ITEM_COLUMNS = "id, list_id, name, held, requested_by, requested_label";
+const GROCERY_ITEM_COLUMNS = "id, list_id, name, held, requested_by, requested_label, upc";
 const RESTAURANT_COLUMNS =
   "id, name, notes, cuisine, times_ordered, restaurant_orders(id, member_name, order_text, sort_order)";
 const FACET_PAGE_SIZE = 1000;
@@ -409,15 +410,16 @@ export async function getRestaurant(id: string): Promise<Restaurant | null> {
   return restaurant;
 }
 
-export async function listGrocerySuggestions(): Promise<string[]> {
+export async function listGrocerySuggestions(): Promise<GrocerySuggestion[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("grocery_list_items")
-    .select("name")
+    .select("name, upc")
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(400);
   if (error) throw new Error(error.message);
-  return suggestGroceryNames(groceryNamesFromRows(data), "", 40);
+  return grocerySuggestionsFromRows(groceryHistoryFromRows(data));
 }
 
 export async function listUpcomingMeals(recipeId: string, fromDate: string): Promise<MealEntry[]> {

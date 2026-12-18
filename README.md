@@ -10,14 +10,15 @@ Recipe photos are served from this app at `/photos/...`. Next.js rewrites that p
 
 ## Grocery list
 
-Signed-in people on the invite list share one open list at `/grocery`. The tab label is **Grocery list**. An item is a name. **Scan**, beside the item field, opens the camera and reads a UPC or EAN barcode. The name is filled from Open Food Facts, and you can edit it before **Add**. History suggestions stay on the item field. **Hold** grays that row and leaves it on the open list. **Unhold** makes it active again. **Ordered** closes the list: items that were not held stay on the closed list as what was purchased, and held items move onto a new open list as active (`held = false`). If nothing was held, no new list is opened until the next item is added.
+Signed-in people on the invite list share one open list at `/grocery`. The tab label is **Grocery list**. An item is a name. **Scan**, beside the item field, opens the camera and reads a UPC or EAN barcode. The name is filled from Open Food Facts as the brand and product, with the package quantity in parentheses when that size is not already in the name. You can edit the name before **Add**. The barcode is saved with the item and is not shown on the list. History suggestions stay on the item field. Choosing a past name keeps the newest barcode stored for that name. **Hold** grays that row and leaves it on the open list. **Unhold** makes it active again. **Ordered** closes the list: items that were not held stay on the closed list as what was purchased, and held items move onto a new open list as active (`held = false`), including their barcode. If nothing was held, no new list is opened until the next item is added.
 
-Apply `supabase/migrations/20261217200000_grocery_list.sql` on Supabase project `jlfafedgfvkkbwcxfkdh` before the page can read or write those tables. Saving an item still goes through the grocery database functions. **Scan** looks up a barcode with `GET /api/open-food-facts`, which calls Open Food Facts and does not need an API key.
+Apply `supabase/migrations/20261217200000_grocery_list.sql` and `supabase/migrations/20261218050000_grocery_item_upc.sql` on Supabase project `jlfafedgfvkkbwcxfkdh` before the page can read or write `upc`. Saving an item still goes through the grocery database functions. **Scan** looks up a barcode with `GET /api/open-food-facts`, which calls Open Food Facts and does not need an API key.
 
 Grokbot reads the open list with the Supabase MCP `execute_sql` tool on that project:
 
 ```sql
 select i.name,
+       i.upc,
        i.held,
        i.requested_label,
        i.created_at
@@ -27,7 +28,7 @@ where l.status = 'open'
 order by i.created_at, i.id;
 ```
 
-Changes go through `public.add_grocery_item(name, requested_label)`, `public.set_grocery_item_held(id, held)`, `public.rename_grocery_item(id, name)`, `public.delete_grocery_item(id)`, and `public.order_grocery_list()`. Those functions keep a single open list and make Ordered one transaction. Do not insert a second open `grocery_lists` row by hand.
+Changes go through `public.add_grocery_item(name, requested_label, upc)`, `public.set_grocery_item_held(id, held)`, `public.rename_grocery_item(id, name)`, `public.delete_grocery_item(id)`, and `public.order_grocery_list()`. `upc` may be omitted. Those functions keep a single open list and make Ordered one transaction. Do not insert a second open `grocery_lists` row by hand.
 
 ## Restaurant orders
 

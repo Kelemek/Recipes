@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { isIsoDate } from "@/domain/calendar";
 import {
   cleanGroceryName,
+  cleanGroceryUpc,
   parseGroceryAck,
   parseGroceryOrder,
   planGroceryOrder,
@@ -122,13 +123,14 @@ export async function signOut(): Promise<void> {
   redirect("/login");
 }
 
-export async function addGroceryItem(name: string): Promise<GroceryAck> {
+export async function addGroceryItem(name: string, upc?: string | null): Promise<GroceryAck> {
   const cleaned = cleanGroceryName(name);
   if (!cleaned.ok) return cleaned;
   const requester = await currentRequester();
   return groceryCall("add_grocery_item", {
     p_name: cleaned.name,
     p_requested_label: requester?.label ?? null,
+    p_upc: typeof upc === "string" ? cleanGroceryUpc(upc) : null,
   });
 }
 
@@ -170,7 +172,13 @@ type GroceryFn = "add_grocery_item" | "set_grocery_item_held" | "rename_grocery_
 
 async function groceryCall(
   fn: GroceryFn,
-  args: { p_name?: string; p_requested_label?: string | null; p_id?: string; p_held?: boolean },
+  args: {
+    p_name?: string;
+    p_requested_label?: string | null;
+    p_upc?: string | null;
+    p_id?: string;
+    p_held?: boolean;
+  },
 ): Promise<GroceryAck> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(fn, args);
