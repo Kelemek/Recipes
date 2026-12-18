@@ -67,7 +67,13 @@ function SheetBody({
     if (trimmed === "") return;
     let active = true;
     const handle = window.setTimeout(() => {
-      const filters: SearchFilters = { query: trimmed, course: null, hideMushrooms: true };
+      const filters: SearchFilters = {
+        query: trimmed,
+        course: null,
+        cuisine: null,
+        mainIngredient: null,
+        hideMushrooms: true,
+      };
       void searchRecipes(filters)
         .then((cards) => {
           if (!active) return;

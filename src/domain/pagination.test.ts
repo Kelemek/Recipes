@@ -12,8 +12,20 @@ import {
 } from "@/domain/pagination";
 import type { SearchFilters } from "@/domain/search";
 
-const blank: SearchFilters = { query: "", course: null, hideMushrooms: true };
-const chicken: SearchFilters = { query: "chicken", course: "Soup", hideMushrooms: false };
+const blank: SearchFilters = {
+  query: "",
+  course: null,
+  cuisine: null,
+  mainIngredient: null,
+  hideMushrooms: true,
+};
+const chicken: SearchFilters = {
+  query: "chicken",
+  course: "Soup",
+  cuisine: null,
+  mainIngredient: null,
+  hideMushrooms: false,
+};
 
 describe("recipe list query", () => {
   test("defaults to page 1 and 24 when the URL omits them", () => {
@@ -106,8 +118,16 @@ describe("recipe list href", () => {
     );
     expect(
       filterListHref(
+        "/",
+        { ...chicken, cuisine: "Thai", mainIngredient: "Noodles" },
+        "?page=4&size=12&q=old",
+        null,
+      ),
+    ).toBe("/?size=12&q=chicken&c=Soup&u=Thai&i=Noodles&m=show");
+    expect(
+      filterListHref(
         "/plan",
-        { query: "chicken", course: null, hideMushrooms: true },
+        { query: "chicken", course: null, cuisine: null, mainIngredient: null, hideMushrooms: true },
         "?anchor=2026-12-14&view=week&page=2&q=soup",
         null,
         [

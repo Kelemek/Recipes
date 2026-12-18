@@ -6,26 +6,42 @@ export const SEARCH_PAGE_LIMIT = 48;
 export type SearchFilters = {
   query: string;
   course: string | null;
+  cuisine: string | null;
+  mainIngredient: string | null;
+  hideMushrooms: boolean;
+};
+
+export type SearchFilterChoices = {
+  cuisines: readonly string[];
+  mainIngredients: readonly string[];
+};
+
+type SearchScope = {
+  course: string | null;
+  cuisine: string | null;
+  mainIngredient: string | null;
   hideMushrooms: boolean;
 };
 
 export type SearchPlan =
-  | { kind: "browse"; course: string | null; hideMushrooms: boolean }
-  | {
+  | ({ kind: "browse" } & SearchScope)
+  | ({
       kind: "search";
       raw: string;
       websearch: string;
       prefix: string | null;
       titlePattern: string;
-      course: string | null;
-      hideMushrooms: boolean;
-    };
+    } & SearchScope);
 
 type ParamValue = string | string[] | undefined;
 
 export type SearchParamInput = {
   q?: ParamValue;
   c?: ParamValue;
+  /** Cuisine. */
+  u?: ParamValue;
+  /** Main ingredient. */
+  i?: ParamValue;
   m?: ParamValue;
 };
 
@@ -34,15 +50,30 @@ function first(value: ParamValue): string | undefined {
   return value;
 }
 
+function optionalText(value: ParamValue): string | null {
+  const trimmed = (first(value) ?? "").trim();
+  return trimmed === "" ? null : trimmed;
+}
+
 export function filtersFromSearchParams(params: SearchParamInput): SearchFilters {
-  const query = (first(params.q) ?? "").trim();
-  const courseValue = (first(params.c) ?? "").trim();
   const mushroom = first(params.m);
   return {
-    query,
-    course: courseValue === "" ? null : courseValue,
+    query: (first(params.q) ?? "").trim(),
+    course: optionalText(params.c),
+    cuisine: optionalText(params.u),
+    mainIngredient: optionalText(params.i),
     hideMushrooms: mushroom !== "show",
   };
+}
+
+/** Counts panel filters that differ from the defaults. The search box is separate. */
+export function activeFilterCount(filters: SearchFilters): number {
+  let count = 0;
+  if (filters.course !== null && filters.course !== "") count += 1;
+  if (filters.cuisine !== null && filters.cuisine !== "") count += 1;
+  if (filters.mainIngredient !== null && filters.mainIngredient !== "") count += 1;
+  if (!filters.hideMushrooms) count += 1;
+  return count;
 }
 
 function escapeLike(value: string): string {
@@ -55,19 +86,26 @@ function prefixQuery(raw: string): string | null {
   return tokens.map((token) => `${token}:*`).join(" & ");
 }
 
+function scopeFromFilters(filters: SearchFilters): SearchScope {
+  return {
+    course: filters.course,
+    cuisine: filters.cuisine,
+    mainIngredient: filters.mainIngredient,
+    hideMushrooms: filters.hideMushrooms,
+  };
+}
+
 export function planSearch(filters: SearchFilters): SearchPlan {
+  const scope = scopeFromFilters(filters);
   const raw = filters.query.trim();
-  if (raw === "") {
-    return { kind: "browse", course: filters.course, hideMushrooms: filters.hideMushrooms };
-  }
+  if (raw === "") return { kind: "browse", ...scope };
   return {
     kind: "search",
     raw,
     websearch: raw,
     prefix: prefixQuery(raw),
     titlePattern: `%${escapeLike(raw)}%`,
-    course: filters.course,
-    hideMushrooms: filters.hideMushrooms,
+    ...scope,
   };
 }
 
@@ -83,6 +121,8 @@ export function searchHref(
   const query = filters.query.trim();
   if (query !== "") params.set("q", query);
   if (filters.course !== null && filters.course !== "") params.set("c", filters.course);
+  if (filters.cuisine !== null && filters.cuisine !== "") params.set("u", filters.cuisine);
+  if (filters.mainIngredient !== null && filters.mainIngredient !== "") params.set("i", filters.mainIngredient);
   if (!filters.hideMushrooms) params.set("m", "show");
   const search = params.toString();
   return search === "" ? pathname : `${pathname}?${search}`;

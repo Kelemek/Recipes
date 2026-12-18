@@ -27,13 +27,19 @@ import { currentRequester, currentUserId } from "@/server/session";
 import { createClient } from "@/server/supabase";
 
 export async function searchRecipes(filters: SearchFilters): Promise<RecipeCard[]> {
-  const query = typeof filters.query === "string" ? filters.query.trim() : "";
-  const course = typeof filters.course === "string" && filters.course.trim() !== "" ? filters.course.trim() : null;
   return searchRecipeCards({
-    query,
-    course,
+    query: cleanText(filters.query) ?? "",
+    course: cleanText(filters.course),
+    cuisine: cleanText(filters.cuisine),
+    mainIngredient: cleanText(filters.mainIngredient),
     hideMushrooms: filters.hideMushrooms !== false,
   });
+}
+
+function cleanText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
 }
 
 export async function placeRecipe(input: {

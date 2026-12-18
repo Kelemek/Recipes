@@ -8,7 +8,13 @@ export function planHref(input: { anchor: string; view: PlanView; filters: Searc
   ]);
 }
 
-const blankFilters: SearchFilters = { query: "", course: null, hideMushrooms: true };
+const blankFilters: SearchFilters = {
+  query: "",
+  course: null,
+  cuisine: null,
+  mainIngredient: null,
+  hideMushrooms: true,
+};
 
 export function mealPlanHref(today: string | null): string {
   if (today === null || today === "") return "/plan";

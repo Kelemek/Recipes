@@ -25,7 +25,7 @@ import { recipePhotoRewrite } from "@/domain/photos";
 import type { RecipeCard } from "@/domain/recipes";
 import { mealPlanHref } from "@/domain/plan-url";
 import { kitchenSection } from "@/domain/sections";
-import { filtersFromSearchParams, mergeSearchHits, planSearch, searchHref } from "@/domain/search";
+import { activeFilterCount, filtersFromSearchParams, mergeSearchHits, planSearch, searchHref } from "@/domain/search";
 
 function entry(partial: Pick<MealEntry, "id" | "planDate" | "mealType" | "sortOrder"> & Partial<MealEntry>): MealEntry {
   return {
@@ -52,30 +52,99 @@ function card(id: string): RecipeCard {
 
 describe("filtersFromSearchParams", () => {
   test("hides mushrooms unless m=show, trims q, and keeps c", () => {
-    expect(filtersFromSearchParams({})).toEqual({ query: "", course: null, hideMushrooms: true });
+    expect(filtersFromSearchParams({})).toEqual({
+      query: "",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
     expect(filtersFromSearchParams({ q: "  chicken ", c: "Soup", m: "show" })).toEqual({
       query: "chicken",
       course: "Soup",
+      cuisine: null,
+      mainIngredient: null,
       hideMushrooms: false,
     });
     expect(filtersFromSearchParams({ c: "Weeknight", m: "hide" })).toEqual({
       query: "",
       course: "Weeknight",
+      cuisine: null,
+      mainIngredient: null,
       hideMushrooms: true,
     });
     expect(filtersFromSearchParams({ m: ["hide", "show"] }).hideMushrooms).toBe(true);
     expect(filtersFromSearchParams({ m: ["show"] }).hideMushrooms).toBe(false);
   });
+
+  test("reads cuisine from u and main ingredient from i", () => {
+    expect(filtersFromSearchParams({ u: "  Thai ", i: ["  Tofu ", "Beef"], c: "Soup" })).toEqual({
+      query: "",
+      course: "Soup",
+      cuisine: "Thai",
+      mainIngredient: "Tofu",
+      hideMushrooms: true,
+    });
+    expect(filtersFromSearchParams({ u: "   ", i: ["", "Beef"] })).toMatchObject({
+      cuisine: null,
+      mainIngredient: null,
+    });
+    expect(filtersFromSearchParams({ u: ["Italian", "Thai"], i: ["Beef", "Tofu"] })).toMatchObject({
+      cuisine: "Italian",
+      mainIngredient: "Beef",
+    });
+    expect(
+      searchHref("/", {
+        query: "",
+        course: null,
+        cuisine: "Thai",
+        mainIngredient: "Tofu",
+        hideMushrooms: true,
+      }),
+    ).toBe("/?u=Thai&i=Tofu");
+    expect(
+      activeFilterCount({
+        query: "noodles",
+        course: null,
+        cuisine: "Thai",
+        mainIngredient: null,
+        hideMushrooms: false,
+      }),
+    ).toBe(2);
+    expect(
+      activeFilterCount({
+        query: "noodles",
+        course: null,
+        cuisine: null,
+        mainIngredient: null,
+        hideMushrooms: true,
+      }),
+    ).toBe(0);
+  });
 });
 
 describe("searchHref", () => {
   test("keeps a blank browse on the path and writes the active filters", () => {
-    expect(searchHref("/", { query: "  ", course: null, hideMushrooms: true })).toBe("/");
-    expect(searchHref("/", { query: "chicken", course: "Soup", hideMushrooms: false })).toBe(
-      "/?q=chicken&c=Soup&m=show",
-    );
     expect(
-      searchHref("/plan", { query: "chicken", course: null, hideMushrooms: true }, [
+      searchHref("/", {
+        query: "  ",
+        course: null,
+        cuisine: null,
+        mainIngredient: null,
+        hideMushrooms: true,
+      }),
+    ).toBe("/");
+    expect(
+      searchHref("/", {
+        query: "chicken",
+        course: "Soup",
+        cuisine: "Italian",
+        mainIngredient: "Chicken",
+        hideMushrooms: false,
+      }),
+    ).toBe("/?q=chicken&c=Soup&u=Italian&i=Chicken&m=show");
+    expect(
+      searchHref("/plan", { query: "chicken", course: null, cuisine: null, mainIngredient: null, hideMushrooms: true }, [
         { name: "anchor", value: "2026-12-14" },
         { name: "view", value: "week" },
       ]),
@@ -85,12 +154,22 @@ describe("searchHref", () => {
 
 describe("planSearch", () => {
   test("browses a blank query and searches with prefix tokens and an escaped percent", () => {
-    expect(planSearch({ query: "   ", course: "Soup", hideMushrooms: true })).toEqual({
+    expect(
+      planSearch({ query: "   ", course: "Soup", cuisine: "Thai", mainIngredient: null, hideMushrooms: true }),
+    ).toEqual({
       kind: "browse",
       course: "Soup",
+      cuisine: "Thai",
+      mainIngredient: null,
       hideMushrooms: true,
     });
-    const plan = planSearch({ query: "Chicken 100%", course: null, hideMushrooms: false });
+    const plan = planSearch({
+      query: "Chicken 100%",
+      course: null,
+      cuisine: null,
+      mainIngredient: "Chicken",
+      hideMushrooms: false,
+    });
     expect(plan).toEqual({
       kind: "search",
       raw: "Chicken 100%",
@@ -98,6 +177,8 @@ describe("planSearch", () => {
       prefix: "chicken:* & 100:*",
       titlePattern: "%Chicken 100\\%%",
       course: null,
+      cuisine: null,
+      mainIngredient: "Chicken",
       hideMushrooms: false,
     });
   });
