@@ -95,6 +95,14 @@ body {
   }
 }
 
+/* A date control's built-in width can exceed a phone column and scroll the page sideways. */
+input[type="date"] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
 dialog {
   width: min(36rem, calc(100% - 2rem));
   margin: auto;
