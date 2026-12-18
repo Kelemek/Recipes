@@ -189,6 +189,7 @@ export async function saveRestaurant(input: RestaurantInput): Promise<Restaurant
     p_id: input.id,
     p_name: prepared.restaurant.name,
     p_notes: prepared.restaurant.notes,
+    p_cuisine: prepared.restaurant.cuisine,
     p_orders: prepared.restaurant.orders.map((order) => ({
       id: order.id,
       memberName: order.memberName,
@@ -200,6 +201,18 @@ export async function saveRestaurant(input: RestaurantInput): Promise<Restaurant
   if (!parsed) throw new Error("Unexpected restaurant response.");
   revalidatePath("/restaurants");
   if (parsed.ok) revalidatePath(`/restaurants/${parsed.id}`);
+  return parsed;
+}
+
+export async function markRestaurantOrdered(id: string): Promise<RestaurantAck> {
+  if (!isUuid(id)) return { ok: false, reason: "missing" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("mark_restaurant_ordered", { p_id: id });
+  if (error) throw new Error(error.message);
+  const parsed = parseRestaurantAck(data);
+  if (!parsed) throw new Error("Unexpected restaurant response.");
+  revalidatePath("/restaurants");
+  revalidatePath(`/restaurants/${id}`);
   return parsed;
 }
 

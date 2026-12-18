@@ -19,7 +19,7 @@ import {
   type GroceryItem,
   type GroceryList,
 } from "@/domain/grocery";
-import { parseRestaurant, parseRestaurants, type Restaurant } from "@/domain/restaurants";
+import { parseCuisineRows, parseRestaurant, parseRestaurants, type Restaurant } from "@/domain/restaurants";
 
 const CARD_COLUMNS = "id, title, course, photo_path, total_time, has_mushrooms";
 const DETAIL_COLUMNS =
@@ -27,7 +27,8 @@ const DETAIL_COLUMNS =
 const MEAL_COLUMNS = "id, plan_date, meal_type, recipe_id, title, notes, sort_order";
 const GROCERY_LIST_COLUMNS = "id, status";
 const GROCERY_ITEM_COLUMNS = "id, list_id, name, held, requested_by, requested_label";
-const RESTAURANT_COLUMNS = "id, name, notes, restaurant_orders(id, member_name, order_text, sort_order)";
+const RESTAURANT_COLUMNS =
+  "id, name, notes, cuisine, times_ordered, restaurant_orders(id, member_name, order_text, sort_order)";
 const FACET_PAGE_SIZE = 1000;
 const FACET_MAX_PAGES = 8;
 const FACET_VALUE_LIMIT = 120;
@@ -379,6 +380,13 @@ export async function listGroceryItems(listId: string): Promise<GroceryItem[]> {
   const items = parseGroceryItems(data);
   if (!items) throw new Error("Unexpected grocery items.");
   return items;
+}
+
+export async function listRestaurantCuisines(): Promise<string[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("restaurants").select("cuisine");
+  if (error) throw new Error(error.message);
+  return parseCuisineRows(data);
 }
 
 export async function listRestaurants(): Promise<Restaurant[]> {

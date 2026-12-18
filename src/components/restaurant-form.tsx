@@ -19,6 +19,7 @@ export type DraftOrder = {
 export type RestaurantDraft = {
   name: string;
   notes: string;
+  cuisine: string;
   orders: DraftOrder[];
 };
 
@@ -26,6 +27,7 @@ export function newRestaurantDraft(): RestaurantDraft {
   return {
     name: "",
     notes: "",
+    cuisine: "",
     orders: DEFAULT_ORDER_MEMBERS.map((memberName) => ({
       key: crypto.randomUUID(),
       id: null,
@@ -39,6 +41,7 @@ export function draftFromRestaurant(restaurant: Restaurant): RestaurantDraft {
   return {
     name: restaurant.name,
     notes: restaurant.notes ?? "",
+    cuisine: restaurant.cuisine ?? "",
     orders: restaurant.orders.map((order) => ({
       key: order.id,
       id: order.id,
@@ -52,6 +55,7 @@ export function RestaurantForm({
   mode,
   heading,
   draft,
+  cuisines,
   pending,
   onChange,
   onCancel,
@@ -61,6 +65,7 @@ export function RestaurantForm({
   mode: "create" | "edit";
   heading: string;
   draft: RestaurantDraft;
+  cuisines: readonly string[];
   pending: boolean;
   onChange: (draft: RestaurantDraft) => void;
   onCancel: () => void;
@@ -115,6 +120,25 @@ export function RestaurantForm({
           placeholder={mode === "create" ? "Optional note shown at the top" : "Location, phone, or app note"}
           onChange={(event) => onChange({ ...draft, notes: event.target.value })}
         />
+      </div>
+
+      <div>
+        <label htmlFor="restaurant-cuisine">Cuisine</label>
+        <input
+          id="restaurant-cuisine"
+          type="text"
+          value={draft.cuisine}
+          autoComplete="off"
+          disabled={pending}
+          list="restaurant-cuisines"
+          placeholder="e.g. Mexican"
+          onChange={(event) => onChange({ ...draft, cuisine: event.target.value })}
+        />
+        <datalist id="restaurant-cuisines">
+          {cuisines.map((cuisine) => (
+            <option key={cuisine} value={cuisine} />
+          ))}
+        </datalist>
       </div>
 
       <div className="grid gap-3">

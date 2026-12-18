@@ -13,6 +13,8 @@ export type Restaurant = {
   id: string;
   name: string;
   notes: string | null;
+  cuisine: string | null;
+  timesOrdered: number;
   orders: RestaurantOrder[];
 };
 
@@ -26,6 +28,7 @@ export type RestaurantInput = {
   id: string | null;
   name: string;
   notes: string;
+  cuisine: string;
   orders: OrderInput[];
 };
 
@@ -39,7 +42,25 @@ export type PreparedOrder = {
 export type PreparedRestaurant = {
   name: string;
   notes: string | null;
+  cuisine: string | null;
   orders: PreparedOrder[];
+};
+
+export const TIMES_ORDERED_CHOICES = [
+  { value: "any", label: "Any number" },
+  { value: "0", label: "Not yet" },
+  { value: "1", label: "At least 1" },
+  { value: "3", label: "At least 3" },
+  { value: "5", label: "At least 5" },
+  { value: "10", label: "At least 10" },
+] as const;
+
+export type TimesOrderedFilter = (typeof TIMES_ORDERED_CHOICES)[number]["value"];
+
+export type RestaurantListFilters = {
+  query: string;
+  cuisine: string | null;
+  timesOrdered: TimesOrderedFilter;
 };
 
 export type RestaurantFailure = "blank-name" | "duplicate-member" | "duplicate-name" | "missing";
@@ -83,6 +104,7 @@ export function prepareRestaurantWrite(
   if (name === "") return { ok: false, reason: "blank-name" };
 
   const notes = input.notes.trim();
+  const cuisine = input.cuisine.trim();
   const orders: PreparedOrder[] = [];
   const seen = new Set<string>();
   for (const order of input.orders) {
@@ -105,18 +127,57 @@ export function prepareRestaurantWrite(
     restaurant: {
       name,
       notes: notes === "" ? null : notes,
+      cuisine: cuisine === "" ? null : cuisine,
       orders,
     },
   };
 }
 
-export function visibleRestaurants(restaurants: readonly Restaurant[], query: string): Restaurant[] {
+export function visibleRestaurants(
+  restaurants: readonly Restaurant[],
+  filters: RestaurantListFilters,
+): Restaurant[] {
   const sorted = [...restaurants].sort((left, right) =>
     left.name.localeCompare(right.name, "en-US", { sensitivity: "base" }),
   );
-  const needle = query.trim().toLocaleLowerCase("en-US");
-  if (needle === "") return sorted;
-  return sorted.filter((restaurant) => restaurantMatches(restaurant, needle));
+  const needle = filters.query.trim().toLocaleLowerCase("en-US");
+  return sorted.filter((restaurant) => {
+    if (needle !== "" && !restaurantMatches(restaurant, needle)) return false;
+    if (!matchesCuisine(restaurant, filters.cuisine)) return false;
+    return matchesTimes(restaurant.timesOrdered, filters.timesOrdered);
+  });
+}
+
+export function timesOrderedLabel(count: number): string {
+  if (count === 1) return "Ordered 1 time";
+  return `Ordered ${count} times`;
+}
+
+export function activeRestaurantFilterCount(filters: RestaurantListFilters): number {
+  let count = 0;
+  if (filters.cuisine !== null && filters.cuisine.trim() !== "") count += 1;
+  if (filters.timesOrdered !== "any") count += 1;
+  return count;
+}
+
+export function restaurantCuisineOptions(restaurants: readonly { cuisine: string | null }[]): string[] {
+  const seen = new Map<string, string>();
+  for (const restaurant of restaurants) {
+    if (restaurant.cuisine === null) continue;
+    const key = restaurant.cuisine.toLocaleLowerCase("en-US");
+    if (!seen.has(key)) seen.set(key, restaurant.cuisine);
+  }
+  return [...seen.values()].sort((left, right) => left.localeCompare(right, "en-US", { sensitivity: "base" }));
+}
+
+export function parseCuisineRows(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const rows: { cuisine: string | null }[] = [];
+  for (const row of value) {
+    if (!isRecord(row)) continue;
+    rows.push({ cuisine: readNotes(row.cuisine) });
+  }
+  return restaurantCuisineOptions(rows);
 }
 
 export function filledMemberNames(restaurant: Restaurant): string[] {
@@ -130,10 +191,14 @@ export function parseRestaurant(value: unknown): Restaurant | null {
   if (typeof id !== "string" || !isUuid(id) || typeof name !== "string" || name.trim() === "") return null;
   const orders = parseOrders(value.restaurant_orders);
   if (!orders) return null;
+  const timesOrdered = readCount(value.times_ordered);
+  if (timesOrdered === null) return null;
   return {
     id,
     name: name.trim(),
     notes: readNotes(value.notes),
+    cuisine: readNotes(value.cuisine),
+    timesOrdered,
     orders,
   };
 }
@@ -161,9 +226,37 @@ export function parseRestaurantAck(value: unknown): RestaurantAck | null {
   return null;
 }
 
+function matchesCuisine(restaurant: Restaurant, cuisine: string | null): boolean {
+  if (cuisine === null || cuisine.trim() === "") return true;
+  if (restaurant.cuisine === null) return false;
+  return restaurant.cuisine.toLocaleLowerCase("en-US") === cuisine.trim().toLocaleLowerCase("en-US");
+}
+
+function matchesTimes(count: number, filter: TimesOrderedFilter): boolean {
+  switch (filter) {
+    case "any":
+      return true;
+    case "0":
+      return count === 0;
+    case "1":
+      return count >= 1;
+    case "3":
+      return count >= 3;
+    case "5":
+      return count >= 5;
+    case "10":
+      return count >= 10;
+    default: {
+      const unreachable: never = filter;
+      return unreachable;
+    }
+  }
+}
+
 function restaurantMatches(restaurant: Restaurant, needle: string): boolean {
   if (restaurant.name.toLocaleLowerCase("en-US").includes(needle)) return true;
   if (restaurant.notes !== null && restaurant.notes.toLocaleLowerCase("en-US").includes(needle)) return true;
+  if (restaurant.cuisine !== null && restaurant.cuisine.toLocaleLowerCase("en-US").includes(needle)) return true;
   return restaurant.orders.some(
     (order) =>
       order.memberName.toLocaleLowerCase("en-US").includes(needle) ||
@@ -205,6 +298,11 @@ function readNotes(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const notes = value.trim();
   return notes === "" ? null : notes;
+}
+
+function readCount(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return null;
+  return value;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
