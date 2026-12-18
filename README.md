@@ -45,6 +45,8 @@ npm install
 
 Copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` plus `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. If the publishable key is unset, the app reads `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
+USDA search uses `USDA_FDC_API_KEY` when it is set, and `DEMO_KEY` when it is not. A data.gov key allows 1000 requests per hour. Set that variable in Vercel for the deployed app.
+
 Start the dev server:
 
 ```bash
