@@ -95,12 +95,34 @@ body {
   }
 }
 
-/* A date control's built-in width can exceed a phone column and scroll the page sideways. */
+/*
+  iOS paints a date control as a menu button. Unless appearance is none, it
+  sets a min-width from the date text and switches the field back to
+  content-box, so the padding lands outside the column and the field runs
+  past the notes box. The native picker still opens on tap.
+*/
 input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
   display: block;
+  box-sizing: border-box;
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  text-align: left;
+}
+
+input[type="date"]::-webkit-date-and-time-value {
+  margin: 0;
+  min-width: 0;
+  text-align: left;
+  min-height: 1.2em;
+  min-height: 1lh;
+}
+
+input[type="date"]::-webkit-datetime-edit,
+input[type="date"]::-webkit-datetime-edit-fields-wrapper {
+  padding: 0;
 }
 
 dialog {
