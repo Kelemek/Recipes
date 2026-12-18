@@ -5,6 +5,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SlotSheet } from "@/components/slot-sheet";
+import { editEntry, moveEntry, placeNote, placeRecipe, removeEntry } from "@/server/actions";
 
 const searchRecipes = vi.fn();
 
@@ -78,5 +79,93 @@ describe("SlotSheet search", () => {
       expect(screen.queryByRole("button", { name: "Add Chicken" })).toBeNull();
       expect(screen.getByRole("button", { name: "Add Soup" })).toBeTruthy();
     });
+  });
+
+  test("adds a found recipe, saves a note, and edits a meal", async () => {
+    const user = userEvent.setup();
+    searchRecipes.mockResolvedValue([
+      { id: "b", title: "Soup", course: null, photoPath: null, totalMinutes: null, hasMushrooms: false },
+    ]);
+    vi.mocked(placeRecipe).mockResolvedValue({
+      ok: true,
+      change: {
+        kind: "insert",
+        planDate: "2026-12-18",
+        mealType: "dinner",
+        recipeId: "b",
+        title: "",
+        notes: "",
+        sortOrder: 0,
+      },
+    });
+    vi.mocked(placeNote).mockResolvedValue({
+      ok: true,
+      change: {
+        kind: "insert",
+        planDate: "2026-12-18",
+        mealType: "dinner",
+        recipeId: null,
+        title: "Salad",
+        notes: "",
+        sortOrder: 1,
+      },
+    });
+    vi.mocked(editEntry).mockResolvedValue({
+      ok: true,
+      change: { kind: "edit", id: "meal-1", title: "Chili", notes: "hot" },
+    });
+    vi.mocked(moveEntry).mockResolvedValue({
+      ok: true,
+      change: { kind: "move", id: "meal-1", planDate: "2026-12-19", mealType: "lunch", sortOrder: 0 },
+    });
+    vi.mocked(removeEntry).mockResolvedValue({ ok: true, change: { kind: "remove", id: "meal-1" } });
+    render(
+      <SlotSheet
+        slot={{ planDate: "2026-12-18", mealType: "dinner" }}
+        entries={[
+          {
+            id: "meal-1",
+            planDate: "2026-12-18",
+            mealType: "dinner",
+            recipeId: "b",
+            title: "Soup",
+            notes: "",
+            sortOrder: 0,
+          },
+        ]}
+        filters={filters}
+        onClose={() => undefined}
+      />,
+    );
+    await user.type(screen.getByLabelText("Find a recipe"), "soup");
+    await user.click(await screen.findByRole("button", { name: "Add Soup" }));
+    expect(placeRecipe).toHaveBeenCalled();
+    await user.type(screen.getByLabelText("Title", { selector: "#note-title" }), "Salad");
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+    expect(placeNote).toHaveBeenCalled();
+    await user.clear(screen.getByLabelText("Title", { selector: "#title-meal-1" }));
+    await user.type(screen.getByLabelText("Title", { selector: "#title-meal-1" }), "Chili");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(editEntry).toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Move" }));
+    expect(moveEntry).toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(removeEntry).toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Open recipe" }).getAttribute("href")).toBe("/recipes/b");
+  });
+
+  test("shows a search failure", async () => {
+    const user = userEvent.setup();
+    searchRecipes.mockRejectedValue(new Error("down"));
+    render(
+      <SlotSheet
+        slot={{ planDate: "2026-12-18", mealType: "lunch" }}
+        entries={[]}
+        filters={filters}
+        onClose={() => undefined}
+      />,
+    );
+    await user.type(screen.getByLabelText("Find a recipe"), "soup");
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Search failed.");
   });
 });
