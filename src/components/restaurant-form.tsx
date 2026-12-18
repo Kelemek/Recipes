@@ -148,7 +148,7 @@ export function RestaurantForm({
         <label htmlFor="restaurant-menu-url">Menu URL</label>
         <input
           id="restaurant-menu-url"
-          type="url"
+          type="text"
           value={draft.menuUrl}
           autoComplete="off"
           disabled={pending}

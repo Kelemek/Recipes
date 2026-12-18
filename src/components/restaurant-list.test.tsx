@@ -40,6 +40,7 @@ describe("RestaurantList cards", () => {
     expect(html).toContain(`/restaurants/${PLACE}`);
     expect(html).toContain('href="https://culvers.com/menu"');
     expect(html).toContain(">Menu<");
+    expect(html).not.toContain("›");
     expect(html.match(/<a /g)?.length).toBe(2);
   });
 
@@ -61,5 +62,6 @@ describe("RestaurantList cards", () => {
     );
     expect(html.match(/<a /g)?.length).toBe(1);
     expect(html).not.toContain(">Menu<");
+    expect(html).not.toContain("›");
   });
 });
