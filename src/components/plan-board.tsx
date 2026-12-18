@@ -155,7 +155,7 @@ export function PlanBoard({
         </div>
       </div>
       <DragOverlay dropAnimation={null}>
-        {activeId ? <div className="rounded-md bg-white px-3 py-2 shadow-lg">{dragTitle(activeId, shown, tray)}</div> : null}
+        {activeId ? <div className="rounded-md bg-card px-3 py-2 shadow-lg">{dragTitle(activeId, shown, tray)}</div> : null}
       </DragOverlay>
       <SlotSheet slot={slot} entries={slotEntries} onClose={() => setSlot(null)} />
     </DndContext>
@@ -179,7 +179,7 @@ function DayColumn({
 }) {
   const day = Number(iso.slice(8, 10));
   return (
-    <section className={`rounded-lg border border-ink/10 bg-white/70 p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}>
+    <section className={`rounded-lg border border-ink/10 bg-card p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}>
       <h3 className={view === "week" ? "text-lg" : "text-sm"}>
         {view === "week" ? longDate(iso) : day}
       </h3>
@@ -237,7 +237,7 @@ function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
     <div
       ref={draggable.setNodeRef}
       style={dragSourceStyle(draggable.isDragging)}
-      className="grid gap-1 rounded bg-white px-2 py-1 text-sm"
+      className="grid gap-1 rounded bg-card px-2 py-1 text-sm"
       {...draggable.listeners}
       {...draggable.attributes}
     >
@@ -265,7 +265,7 @@ function TrayCard({ card }: { card: RecipeCard }) {
     <article
       ref={draggable.setNodeRef}
       style={dragSourceStyle(draggable.isDragging)}
-      className="relative overflow-hidden rounded-lg border border-ink/10 bg-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tomato"
+      className="relative overflow-hidden rounded-lg border border-ink/10 bg-card has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tomato"
       {...draggable.listeners}
       {...draggable.attributes}
     >

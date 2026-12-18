@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Source_Sans_3 } from "next/font/google";
+import { cookies } from "next/headers";
 import { Header } from "@/components/header";
+import { THEME_COOKIE, parseTheme } from "@/domain/theme";
 import { hasSession } from "@/server/session";
 import "./globals.css";
 
@@ -26,9 +28,10 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const signedIn = await hasSession();
+  const [signedIn, jar] = await Promise.all([hasSession(), cookies()]);
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
   return (
-    <html lang="en" className={`${fraunces.variable} ${sourceSans.variable}`}>
+    <html lang="en" data-theme={theme} className={`${fraunces.variable} ${sourceSans.variable}`}>
       <body className="flex min-h-screen flex-col bg-paper font-sans text-ink antialiased">
         {signedIn ? <Header /> : null}
         <div

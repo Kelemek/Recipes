@@ -6,7 +6,7 @@ export function RecipeSummary({ card }: { card: RecipeCard }) {
   const details = [card.course ?? "No course"];
   if (card.totalMinutes !== null) details.push(`${card.totalMinutes} min`);
   return (
-    <article className="relative overflow-hidden rounded-lg border border-ink/10 bg-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tomato">
+    <article className="relative overflow-hidden rounded-lg border border-ink/10 bg-card has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tomato">
       <RecipePhoto title={card.title} photoPath={card.photoPath} />
       <div className="space-y-1 p-3">
         <h2 className="text-xl leading-tight">

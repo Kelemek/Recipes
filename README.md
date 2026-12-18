@@ -3,7 +3,7 @@
 Family recipe search and drag-and-drop meal planner at `https://recipes.romans8.net`.
 
 - **Stack:** Next.js (App Router, TypeScript, Tailwind CSS) + Supabase (`Recipe/Resume/Portfolio`, ref `jlfafedgfvkkbwcxfkdh`) + Vercel (`recipes.romans8.net`).
-- **Auth:** Invite-only Supabase Auth. Sign in with the 6-digit email code. The browser keeps that sign-in for 400 days, and each visit renews it. There is no password, password reset, or signup screen.
+- **Auth:** Invite-only Supabase Auth. Sign in with the 6-digit email code. The browser keeps that sign-in for 400 days, and each visit renews it. There is no password, password reset, or signup screen. **Settings** holds the theme and sign out. Desktop shows it in the top nav. The phone has no top header; Settings is the last bottom tab. Theme is Paper or Night and stays on that browser.
 - **Data:** `public.recipes` (3,272 recipes), `public.meal_plan_entries` (Lunch & Dinner meal planner), `public.grocery_lists` / `public.grocery_list_items` (one shared grocery list), and `public.restaurants` / `public.restaurant_orders` (shared usual orders), plus 3,112 recipe photos in public Supabase Storage bucket `recipe-photos` proxied at `/photos/:path*`.
 
 Recipe photos are served from this app at `/photos/...`. Next.js rewrites that path to the public `recipe-photos` bucket, so a page can use the stored photo path as an image address.

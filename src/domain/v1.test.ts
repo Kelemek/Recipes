@@ -383,6 +383,9 @@ describe("kitchen sections", () => {
     expect(kitchenSection("/restaurants")).toBe("restaurants");
     expect(kitchenSection("/restaurants/7b0e6b4a-6d2e-4d1a-9c1a-2f5c8a1b0d11")).toBe("restaurants");
     expect(kitchenSection("/restaurant")).toBe("recipes");
+    expect(kitchenSection("/settings")).toBe("settings");
+    expect(kitchenSection("/settings/theme")).toBe("settings");
+    expect(kitchenSection("/setting")).toBe("recipes");
   });
 
   test("opens this week when today is known", () => {
