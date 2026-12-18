@@ -60,3 +60,7 @@ npm run typecheck
 npm run lint
 npm run build
 ```
+
+## CI
+
+GitHub Actions runs `npm test`, `npm run lint`, and `npm run typecheck` on pull requests and on pushes to `main`. Vercel runs the production build.
