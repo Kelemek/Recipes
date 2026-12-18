@@ -63,6 +63,7 @@ export function RestaurantDetail({
         name: draft.name,
         notes: draft.notes,
         cuisine: draft.cuisine,
+        menuUrl: draft.menuUrl,
         orders: draft.orders.map((order) => ({
           id: order.id,
           memberName: order.memberName,

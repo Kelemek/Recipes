@@ -20,6 +20,7 @@ export type RestaurantDraft = {
   name: string;
   notes: string;
   cuisine: string;
+  menuUrl: string;
   orders: DraftOrder[];
 };
 
@@ -28,6 +29,7 @@ export function newRestaurantDraft(): RestaurantDraft {
     name: "",
     notes: "",
     cuisine: "",
+    menuUrl: "",
     orders: DEFAULT_ORDER_MEMBERS.map((memberName) => ({
       key: crypto.randomUUID(),
       id: null,
@@ -42,6 +44,7 @@ export function draftFromRestaurant(restaurant: Restaurant): RestaurantDraft {
     name: restaurant.name,
     notes: restaurant.notes ?? "",
     cuisine: restaurant.cuisine ?? "",
+    menuUrl: restaurant.menuUrl ?? "",
     orders: restaurant.orders.map((order) => ({
       key: order.id,
       id: order.id,
@@ -139,6 +142,19 @@ export function RestaurantForm({
             <option key={cuisine} value={cuisine} />
           ))}
         </datalist>
+      </div>
+
+      <div>
+        <label htmlFor="restaurant-menu-url">Menu URL</label>
+        <input
+          id="restaurant-menu-url"
+          type="url"
+          value={draft.menuUrl}
+          autoComplete="off"
+          disabled={pending}
+          placeholder="https://..."
+          onChange={(event) => onChange({ ...draft, menuUrl: event.target.value })}
+        />
       </div>
 
       <div className="grid gap-3">
