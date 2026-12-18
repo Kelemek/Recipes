@@ -16,12 +16,15 @@ vi.mock("@/server/actions", () => ({
 }));
 
 describe("GroceryBoard markup", () => {
-  test("keeps history suggestions and adds a USDA search button", () => {
+  test("keeps history suggestions and offers barcode scan", () => {
     const html = renderToStaticMarkup(<GroceryBoard items={[]} suggestions={["Oat milk"]} />);
     expect(html).toContain('id="grocery-name-suggestions"');
     expect(html).toContain('list="grocery-name-suggestions"');
     expect(html).toContain("Oat milk");
-    expect(html).toContain('aria-label="Search USDA foods"');
-    expect(html).not.toContain("api.nal.usda.gov");
+    expect(html).toContain('aria-label="Scan a barcode"');
+    expect(html).toContain(">Scan<");
+    expect(html).not.toContain("USDA");
+    expect(html).not.toContain("usda");
+    expect(html).not.toContain("Search");
   });
 });

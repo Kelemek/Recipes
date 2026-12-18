@@ -1,7 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  browserCameraOpener,
+  cameraBlockMessage,
+  classifyCameraBlock,
+  openRearCamera,
+  stopMediaTracks,
+} from "@/domain/barcode-camera";
 import {
   GROCERY_NAME_MAX,
   groceryFailure,
@@ -10,13 +17,7 @@ import {
   type GroceryItem,
   type GroceryOrderResult,
 } from "@/domain/grocery";
-import {
-  parseUsdaFoodList,
-  usdaGroceryLine,
-  usdaSearchError,
-  usdaSearchMessage,
-  type UsdaFood,
-} from "@/domain/usda";
+import { openFoodFactsMessage, scannedProductFromResponse } from "@/domain/open-food-facts";
 import {
   addGroceryItem,
   deleteGroceryItem,
@@ -25,6 +26,7 @@ import {
   renameGroceryItem,
   unholdGroceryItem,
 } from "@/server/actions";
+import { BarcodeScanner } from "@/components/barcode-scanner";
 
 const primary =
   "rounded-md bg-green px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
@@ -33,25 +35,32 @@ const orderedButton =
 const quiet =
   "rounded-md border border-ink/20 px-3 py-1.5 text-sm hover:bg-ink/5 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 
-type UsdaPanel =
-  | { kind: "closed" }
-  | { kind: "loading" }
-  | { kind: "ready"; items: UsdaFood[] }
-  | { kind: "empty" }
-  | { kind: "rate-limit" }
-  | { kind: "error"; text: string };
+type ScanPhase = "idle" | "starting" | "camera" | "lookup";
 
 export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; suggestions: string[] }) {
   const router = useRouter();
   const nameInput = useRef<HTMLInputElement>(null);
-  const searchGeneration = useRef(0);
+  const streamRef = useRef<MediaStream | null>(null);
+  const generation = useRef(0);
+  const lookupAbort = useRef<AbortController | null>(null);
   const [name, setName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [usda, setUsda] = useState<UsdaPanel>({ kind: "closed" });
+  const [scan, setScan] = useState<ScanPhase>("idle");
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const pending = pendingKey !== null;
+  const scannerOpen = scan === "starting" || scan === "camera";
+
+  useEffect(() => {
+    return () => {
+      generation.current += 1;
+      lookupAbort.current?.abort();
+      stopMediaTracks(streamRef.current);
+      streamRef.current = null;
+    };
+  }, []);
 
   async function run(key: string, work: () => Promise<GroceryAck | GroceryOrderResult>, success: string) {
     setPendingKey(key);
@@ -73,7 +82,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
   }
 
   function add() {
-    dismissUsda();
+    stopScan();
     void run(
       "add",
       async () => {
@@ -85,57 +94,98 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
     );
   }
 
-  function dismissUsda() {
-    searchGeneration.current += 1;
-    setUsda((current) => (current.kind === "closed" ? current : { kind: "closed" }));
+  const stopScan = useCallback(() => {
+    generation.current += 1;
+    lookupAbort.current?.abort();
+    lookupAbort.current = null;
+    stopMediaTracks(streamRef.current);
+    streamRef.current = null;
+    setCameraStream(null);
+    setScan("idle");
+  }, []);
+
+  const closeScanner = useCallback(() => {
+    stopScan();
+    nameInput.current?.focus();
+  }, [stopScan]);
+
+  useEffect(() => {
+    if (!scannerOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      closeScanner();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [scannerOpen, closeScanner]);
+
+  function showNote(text: string) {
+    setScan("idle");
+    setMessage(text);
+    nameInput.current?.focus();
   }
 
-  async function searchUsda() {
-    const query = name.trim();
-    if (query === "") return;
-    const generation = searchGeneration.current + 1;
-    searchGeneration.current = generation;
-    setUsda({ kind: "loading" });
+  async function startScan() {
+    stopScan();
+    const ticket = generation.current;
+    setScan("starting");
+    setMessage(null);
     try {
-      const response = await fetch(`/api/usda-search?q=${encodeURIComponent(query)}`, {
-        headers: { accept: "application/json" },
-        redirect: "manual",
-      });
-      const body: unknown = await response.json().catch(() => null);
-      if (searchGeneration.current !== generation) return;
-      if (response.status === 429) {
-        setUsda({ kind: "rate-limit" });
+      // getUserMedia starts in this click so mobile Safari still counts it as a user gesture.
+      const stream = await openRearCamera(browserCameraOpener());
+      if (generation.current !== ticket) {
+        stopMediaTracks(stream);
         return;
       }
-      if (
-        response.status === 401 ||
-        response.status === 302 ||
-        response.status === 307 ||
-        response.type === "opaqueredirect"
-      ) {
-        setUsda({ kind: "error", text: usdaSearchMessage.signIn });
-        return;
-      }
-      if (!response.ok) {
-        setUsda({ kind: "error", text: usdaSearchError(body) ?? usdaSearchMessage.failed });
-        return;
-      }
-      const foods = parseUsdaFoodList(body);
-      if (!foods) {
-        setUsda({ kind: "error", text: usdaSearchMessage.failed });
-        return;
-      }
-      setUsda(foods.length === 0 ? { kind: "empty" } : { kind: "ready", items: foods });
-    } catch {
-      if (searchGeneration.current !== generation) return;
-      setUsda({ kind: "error", text: usdaSearchMessage.failed });
+      streamRef.current = stream;
+      setCameraStream(stream);
+      setScan("camera");
+    } catch (error) {
+      if (generation.current !== ticket) return;
+      setScan("idle");
+      setMessage(cameraBlockMessage[classifyCameraBlock(error)]);
+      nameInput.current?.focus();
     }
   }
 
-  function pickUsdaFood(food: UsdaFood) {
-    setName(usdaGroceryLine(food));
-    setUsda({ kind: "closed" });
-    nameInput.current?.focus();
+  async function handleBarcode(barcode: string) {
+    const ticket = generation.current;
+    stopMediaTracks(streamRef.current);
+    streamRef.current = null;
+    setCameraStream(null);
+    setScan("lookup");
+    setMessage("Looking up that barcode.");
+    const controller = new AbortController();
+    lookupAbort.current = controller;
+    try {
+      const response = await fetch(`/api/open-food-facts?barcode=${encodeURIComponent(barcode)}`, {
+        headers: { accept: "application/json" },
+        redirect: "manual",
+        signal: controller.signal,
+      });
+      if (generation.current !== ticket) return;
+      const body: unknown = await response.json().catch(() => null);
+      if (generation.current !== ticket) return;
+      const product = scannedProductFromResponse(response.status, body, response.type === "opaqueredirect");
+      if (!product.ok) {
+        showNote(product.message);
+        return;
+      }
+      setName(product.name);
+      setScan("idle");
+      setMessage("Found. Edit the name, then add it.");
+      nameInput.current?.focus();
+    } catch {
+      if (generation.current !== ticket) return;
+      showNote(openFoodFactsMessage.failed);
+    }
+  }
+
+  function failCamera() {
+    if (streamRef.current === null) return;
+    stopScan();
+    showNote(cameraBlockMessage.failed);
   }
 
   async function markOrdered() {
@@ -188,26 +238,20 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
               value={name}
               disabled={pending}
               className="min-w-0 w-auto flex-1"
-              onChange={(event) => {
-                setName(event.target.value);
-                dismissUsda();
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") dismissUsda();
-              }}
+              onChange={(event) => setName(event.target.value)}
             />
             <button
               type="button"
               className={`${quiet} inline-flex shrink-0 items-center whitespace-nowrap`}
-              disabled={pending || usda.kind === "loading" || name.trim() === ""}
-              aria-label={usda.kind === "loading" ? "Searching USDA" : "Search USDA foods"}
-              aria-expanded={usda.kind !== "closed"}
-              aria-controls="usda-search-results"
+              disabled={pending || scan !== "idle"}
+              aria-label={scanButtonLabel(scan)}
+              aria-expanded={scannerOpen}
+              aria-controls={scannerOpen ? "barcode-scanner" : undefined}
               onClick={() => {
-                void searchUsda();
+                void startScan();
               }}
             >
-              {usda.kind === "loading" ? "Searching" : "Search"}
+              {scanButtonText(scan)}
             </button>
           </div>
           <datalist id="grocery-name-suggestions">
@@ -216,7 +260,30 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
             ))}
           </datalist>
         </div>
-        <UsdaResults panel={usda} onPick={pickUsdaFood} />
+        {scannerOpen ? (
+          <div
+            id="barcode-scanner"
+            role="region"
+            aria-label="Barcode scanner"
+            className={`${scanSlot} grid gap-2 rounded-md border border-ink/15 bg-card p-3`}
+          >
+            <p className="text-sm">{scan === "camera" ? "Point the camera at a barcode." : "Starting the camera."}</p>
+            {scan === "camera" && cameraStream ? (
+              <BarcodeScanner
+                stream={cameraStream}
+                onDetected={(barcode) => {
+                  void handleBarcode(barcode);
+                }}
+                onFailed={failCamera}
+              />
+            ) : null}
+            <div className="flex justify-end">
+              <button type="button" className={quiet} onClick={closeScanner}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
         <button type="submit" className={`${primary} sm:col-start-2 sm:row-start-1 sm:self-end`} disabled={pending}>
           {pendingKey === "add" ? "Adding" : "Add"}
         </button>
@@ -267,12 +334,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
                       />
                     </div>
                     <div className="flex flex-wrap justify-end gap-2">
-                      <button
-                        type="button"
-                        className={quiet}
-                        disabled={pending}
-                        onClick={() => setEditingId(null)}
-                      >
+                      <button type="button" className={quiet} disabled={pending} onClick={() => setEditingId(null)}>
                         Cancel
                       </button>
                       <button type="submit" className={quiet} disabled={pending}>
@@ -359,61 +421,35 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
   );
 }
 
-const usdaSlot = "sm:col-span-2 sm:col-start-1 sm:row-start-2";
+const scanSlot = "sm:col-span-2 sm:col-start-1 sm:row-start-2";
 
-function UsdaResults({ panel, onPick }: { panel: UsdaPanel; onPick: (food: UsdaFood) => void }) {
-  switch (panel.kind) {
-    case "closed":
-      return null;
-    case "loading":
-      return (
-        <p id="usda-search-results" className={`${usdaSlot} text-sm`} role="status">
-          Searching USDA.
-        </p>
-      );
-    case "empty":
-      return (
-        <p id="usda-search-results" className={`${usdaSlot} text-sm`} role="status">
-          No matching foods.
-        </p>
-      );
-    case "rate-limit":
-      return (
-        <p id="usda-search-results" className={`${usdaSlot} text-sm`} role="alert">
-          {usdaSearchMessage.rateLimit}
-        </p>
-      );
-    case "error":
-      return (
-        <p id="usda-search-results" className={`${usdaSlot} text-sm`} role="alert">
-          {panel.text}
-        </p>
-      );
-    case "ready":
-      return (
-        <ul
-          id="usda-search-results"
-          className={`${usdaSlot} grid max-h-64 overflow-auto rounded-md border border-ink/15 bg-card`}
-          aria-label="USDA foods"
-        >
-          {panel.items.map((food, index) => {
-            const line = usdaGroceryLine(food);
-            return (
-              <li key={`${line}-${index}`} className="border-b border-ink/10 last:border-b-0">
-                <button
-                  type="button"
-                  className="w-full px-3 py-2 text-left text-ink hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-tomato"
-                  onClick={() => onPick(food)}
-                >
-                  {line}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      );
+function scanButtonText(scan: ScanPhase): string {
+  switch (scan) {
+    case "idle":
+      return "Scan";
+    case "starting":
+    case "camera":
+      return "Scanning";
+    case "lookup":
+      return "Looking up";
     default: {
-      const unreachable: never = panel;
+      const unreachable: never = scan;
+      return unreachable;
+    }
+  }
+}
+
+function scanButtonLabel(scan: ScanPhase): string {
+  switch (scan) {
+    case "idle":
+      return "Scan a barcode";
+    case "starting":
+    case "camera":
+      return "Scanning a barcode";
+    case "lookup":
+      return "Looking up barcode";
+    default: {
+      const unreachable: never = scan;
       return unreachable;
     }
   }
