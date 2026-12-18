@@ -1,34 +1,29 @@
 "use client";
 
-import { useState } from "react";
-import { THEMES, themeCookie, type ThemeName } from "@/domain/theme";
+import { useSyncExternalStore } from "react";
+import { applyThemeChoice, readThemeChoice, subscribeTheme } from "@/components/theme-storage";
+import { THEME_CHOICES, type ThemeChoice } from "@/domain/theme";
 
-function applyTheme(theme: ThemeName) {
-  document.documentElement.dataset.theme = theme;
-  document.cookie = themeCookie(theme);
+function serverChoice(): ThemeChoice {
+  return "system";
 }
 
-export function ThemeSetting({ initialTheme }: { initialTheme: ThemeName }) {
-  const [theme, setTheme] = useState(initialTheme);
-
-  function choose(next: ThemeName) {
-    setTheme(next);
-    applyTheme(next);
-  }
+export function ThemeSetting() {
+  const choice = useSyncExternalStore(subscribeTheme, readThemeChoice, serverChoice);
 
   return (
     <fieldset className="grid gap-2">
       <legend className="mb-1 text-[0.95rem] font-semibold">Theme</legend>
-      {THEMES.map((choice) => (
-        <label key={choice.value} className="flex items-center gap-2 font-normal">
+      {THEME_CHOICES.map((option) => (
+        <label key={option.value} className="flex items-center gap-2 font-normal">
           <input
             type="radio"
             name="theme"
-            value={choice.value}
-            checked={theme === choice.value}
-            onChange={() => choose(choice.value)}
+            value={option.value}
+            checked={choice === option.value}
+            onChange={() => applyThemeChoice(option.value)}
           />
-          {choice.label}
+          {option.label}
         </label>
       ))}
     </fieldset>
