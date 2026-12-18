@@ -45,37 +45,34 @@ export function RecipePagination({
 
   const linkOptions = { forceSize: sizeInUrl };
   return (
-    <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <p className="text-sm">
-        Showing {list.from}–{list.to} of {list.total}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-2">
-          <label htmlFor={id} className="mb-0 text-sm">
-            Per page
-          </label>
-          <select
-            id={id}
-            className="w-24 shrink-0"
-            value={String(chosen)}
-            onChange={(event) => chooseSize(event.target.value)}
-          >
-            {PAGE_SIZES.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </div>
+    <nav aria-label={label} className="flex flex-col items-center gap-3">
+      <div className="flex w-full max-w-md flex-nowrap items-center justify-center gap-2 sm:gap-3">
         <PageLink href={listHref("/", filters, list.page - 1, list.size, undefined, linkOptions)} enabled={list.hasPrevious}>
           Previous
         </PageLink>
-        <p className="whitespace-nowrap px-1 text-sm" aria-current="page">
+        <p className="shrink-0 whitespace-nowrap px-1 text-sm" aria-current="page">
           Page {list.page} of {list.pages}
         </p>
         <PageLink href={listHref("/", filters, list.page + 1, list.size, undefined, linkOptions)} enabled={list.hasNext}>
           Next
         </PageLink>
+      </div>
+      <div className="flex flex-nowrap items-center justify-center gap-2">
+        <label htmlFor={id} className="mb-0 shrink-0 text-sm">
+          Per page
+        </label>
+        <select
+          id={id}
+          className="w-24 shrink-0"
+          value={String(chosen)}
+          onChange={(event) => chooseSize(event.target.value)}
+        >
+          {PAGE_SIZES.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
       </div>
     </nav>
   );
