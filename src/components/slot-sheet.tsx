@@ -135,7 +135,7 @@ function SheetBody({
           <li key={card.id}>
             <button
               type="button"
-              className="w-full rounded-md border border-ink/15 px-3 py-2 text-left hover:bg-ink/5"
+              className="w-full rounded-md border border-ink/15 px-3 py-2 text-left hover:bg-lift"
               onClick={() => {
                 void run(
                   placeRecipe({ planDate: slot.planDate, mealType: slot.mealType, recipeId: card.id }),

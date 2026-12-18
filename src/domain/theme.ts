@@ -39,5 +39,5 @@ export function resolveTheme(choice: ThemeChoice, prefersDark: boolean): ThemeNa
 
 export function themeBootScript(): string {
   const clearCookie = `${LEGACY_THEME_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
-  return `(function(){var theme="paper";try{var stored=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});var choice=stored==="paper"||stored==="night"?stored:"system";var dark=window.matchMedia("(prefers-color-scheme: dark)").matches;theme=choice==="system"?(dark?"night":"paper"):choice;}catch(e){}document.documentElement.dataset.theme=theme;document.cookie=${JSON.stringify(clearCookie)};})();`;
+  return `(function(){var theme="paper";try{var stored=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});var choice=stored==="paper"||stored==="night"?stored:"system";var dark=window.matchMedia("(prefers-color-scheme: dark)").matches;theme=choice==="system"?(dark?"night":"paper"):choice;}catch(e){}var root=document.documentElement;root.dataset.theme=theme;root.style.colorScheme=theme==="night"?"dark":"light";document.cookie=${JSON.stringify(clearCookie)};})();`;
 }

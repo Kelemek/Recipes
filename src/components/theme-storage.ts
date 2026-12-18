@@ -33,7 +33,10 @@ function prefersDark(): boolean {
 }
 
 function paint(choice: ThemeChoice, dark: boolean): void {
-  document.documentElement.dataset.theme = resolveTheme(choice, dark);
+  const theme = resolveTheme(choice, dark);
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.style.colorScheme = theme === "night" ? "dark" : "light";
 }
 
 export function applyThemeChoice(choice: ThemeChoice): void {
