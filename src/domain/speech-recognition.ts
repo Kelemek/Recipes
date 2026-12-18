@@ -39,12 +39,17 @@ type WindowWithSpeech = Window & {
   webkitSpeechRecognition?: SpeechRecognitionCtor;
 };
 
-export const speechErrorMessage: Record<Exclude<SpeechRecognitionErrorKind, "aborted">, string> = {
+export const speechErrorMessage: Record<SpeechRecognitionErrorKind, string> = {
   denied: "Microphone access was denied. You can type instead.",
   "no-speech": "No speech heard. Try again.",
   network: "Voice input needs a network connection.",
+  aborted: "Voice input stopped. Try again, or use the keyboard microphone.",
   other: "Voice input did not work. Try again.",
 };
+
+export const VOICE_LISTEN_TIMEOUT_MS = 8000;
+export const VOICE_LISTEN_TIMEOUT_MESSAGE =
+  "Listening timed out. Try again, or use the keyboard microphone.";
 
 export function mapSpeechError(error: string): SpeechRecognitionErrorKind {
   switch (error) {
@@ -106,8 +111,7 @@ export function createVoiceSearchSession(
   recognition.onstart = () => callbacks.onStart?.();
   recognition.onend = () => callbacks.onEnd?.();
   recognition.onerror = (event) => {
-    const kind = mapSpeechError(event.error);
-    if (kind !== "aborted") callbacks.onError?.(kind);
+    callbacks.onError?.(mapSpeechError(event.error));
   };
   recognition.onresult = (event) => {
     const { text, hasFinal } = readTranscript(event.results);
@@ -122,7 +126,6 @@ export function createVoiceSearchSession(
   };
 }
 
-export function speechErrorUserMessage(kind: SpeechRecognitionErrorKind): string | null {
-  if (kind === "aborted") return null;
+export function speechErrorUserMessage(kind: SpeechRecognitionErrorKind): string {
   return speechErrorMessage[kind];
 }

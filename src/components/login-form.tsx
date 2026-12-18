@@ -5,18 +5,17 @@ import { useRouter } from "next/navigation";
 import { safeNextPath } from "@/domain/auth";
 import { isCompleteOtp, normalizeLoginEmail, otpDigits, otpSendError, OTP_CODE_LENGTH } from "@/domain/otp";
 import { createBrowserSupabase } from "@/lib/browser";
+import { verifyLoginCode } from "@/server/actions";
 
 const RESEND_MS = 60_000;
 
-export function LoginForm({ next, linkError }: { next: string; linkError: boolean }) {
+export function LoginForm({ next }: { next: string }) {
   const router = useRouter();
   const destination = safeNextPath(next);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
-  const [message, setMessage] = useState<string | null>(
-    linkError ? "That sign-in link did not work. Request a code instead." : null,
-  );
+  const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState<"send" | "verify" | null>(null);
   const [resendUntil, setResendUntil] = useState<number | null>(null);
   const verifying = useRef(false);
@@ -47,15 +46,11 @@ export function LoginForm({ next, linkError }: { next: string; linkError: boolea
     verifying.current = true;
     setPending("verify");
     setMessage(null);
-    const { error } = await createBrowserSupabase().auth.verifyOtp({
-      email,
-      token,
-      type: "email",
-    });
-    if (error) {
+    const outcome = await verifyLoginCode(email, token);
+    if (!outcome.ok) {
       verifying.current = false;
       setPending(null);
-      setMessage("That code is not right. Check the email and try again.");
+      setMessage(outcome.message);
       setCode("");
       return;
     }
@@ -100,12 +95,16 @@ export function LoginForm({ next, linkError }: { next: string; linkError: boolea
             />
           </div>
           {message ? <p role="status">{message}</p> : null}
-          <button type="submit" className="rounded-md bg-tomato px-4 py-2 text-on-accent" disabled={pending !== null}>
+          <button
+            type="submit"
+            className="min-h-11 rounded-md bg-tomato px-4 py-2 text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+            disabled={pending !== null}
+          >
             {pending === "verify" ? "Checking" : "Sign in"}
           </button>
           <button
             type="button"
-            className="rounded-md border border-ink/20 px-4 py-2"
+            className="min-h-11 rounded-md border border-ink/20 px-4 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
             disabled={pending !== null || cooldown > 0}
             onClick={() => {
               void sendCode(email);
@@ -116,7 +115,7 @@ export function LoginForm({ next, linkError }: { next: string; linkError: boolea
         </form>
         <button
           type="button"
-          className="text-sm text-tomato underline"
+          className="text-sm text-tomato underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
           onClick={() => {
             verifying.current = false;
             setStep("email");
@@ -151,7 +150,11 @@ export function LoginForm({ next, linkError }: { next: string; linkError: boolea
           <input id="email" name="email" type="email" autoComplete="email" required defaultValue={email} />
         </div>
         {message ? <p role="status">{message}</p> : null}
-        <button type="submit" className="rounded-md bg-tomato px-4 py-2 text-on-accent" disabled={pending !== null}>
+        <button
+          type="submit"
+          className="min-h-11 rounded-md bg-tomato px-4 py-2 text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+          disabled={pending !== null}
+        >
           {pending === "send" ? "Sending" : "Email me a code"}
         </button>
       </form>

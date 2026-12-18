@@ -69,6 +69,8 @@ describe("theme palette", () => {
       expect(contrast(accent, token(block, "tomato"))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(accent, token(block, "green"))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(mix(ink, field, 0.7), field)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token(block, "muted"), paper)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token(block, "muted"), field)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

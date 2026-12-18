@@ -2,6 +2,13 @@ import { isUuid } from "@/domain/recipes";
 
 export const DEFAULT_ORDER_MEMBERS = ["Dad", "Mom", "Corey", "Taylor"] as const;
 
+export const RESTAURANT_NAME_MAX = 80;
+export const RESTAURANT_NOTES_MAX = 500;
+export const RESTAURANT_CUISINE_MAX = 80;
+export const RESTAURANT_MENU_URL_MAX = 500;
+export const RESTAURANT_MEMBER_MAX = 80;
+export const RESTAURANT_ORDER_MAX = 2000;
+
 export type RestaurantOrder = {
   id: string;
   memberName: string;
@@ -71,6 +78,7 @@ export type RestaurantFailure =
   | "duplicate-member"
   | "duplicate-name"
   | "invalid-menu-url"
+  | "too-long"
   | "missing";
 
 export type RestaurantAck = { ok: true; id: string } | { ok: false; reason: RestaurantFailure };
@@ -81,6 +89,7 @@ export function isRestaurantFailure(value: string): value is RestaurantFailure {
     case "duplicate-member":
     case "duplicate-name":
     case "invalid-menu-url":
+    case "too-long":
     case "missing":
       return true;
     default:
@@ -98,6 +107,8 @@ export function restaurantFailure(reason: RestaurantFailure): string {
       return "A restaurant with that name is already saved.";
     case "invalid-menu-url":
       return "Menu URL must be a valid http or https link. Try starting with https://";
+    case "too-long":
+      return "Keep the restaurant name, note, cuisine, person, and order within the length limits.";
     case "missing":
       return "That restaurant is no longer here.";
     default: {
@@ -113,16 +124,26 @@ export function prepareRestaurantWrite(
   if (input.id !== null && !isUuid(input.id)) return { ok: false, reason: "missing" };
   const name = input.name.trim();
   if (name === "") return { ok: false, reason: "blank-name" };
+  if (name.length > RESTAURANT_NAME_MAX) return { ok: false, reason: "too-long" };
 
   const notes = input.notes.trim();
   const cuisine = input.cuisine.trim();
+  if (notes.length > RESTAURANT_NOTES_MAX || cuisine.length > RESTAURANT_CUISINE_MAX) {
+    return { ok: false, reason: "too-long" };
+  }
   const menuUrl = normalizeRestaurantMenuUrl(input.menuUrl);
   if (!menuUrl.ok) return menuUrl;
+  if (menuUrl.url !== null && menuUrl.url.length > RESTAURANT_MENU_URL_MAX) {
+    return { ok: false, reason: "too-long" };
+  }
   const orders: PreparedOrder[] = [];
   const seen = new Set<string>();
   for (const order of input.orders) {
     const memberName = order.memberName.trim();
     if (memberName === "") continue;
+    if (memberName.length > RESTAURANT_MEMBER_MAX || order.orderText.trim().length > RESTAURANT_ORDER_MAX) {
+      return { ok: false, reason: "too-long" };
+    }
     const memberKey = memberName.toLocaleLowerCase("en-US");
     if (seen.has(memberKey)) return { ok: false, reason: "duplicate-member" };
     seen.add(memberKey);

@@ -50,7 +50,7 @@ export function RecipePhoto({
             onError={() => setFailed(true)}
           />
         </button>
-        <p className="text-sm text-ink/70">Tap the photo to zoom and pan.</p>
+        <p className="text-sm text-muted">Tap the photo to zoom and pan.</p>
         {open ? (
           <PhotoViewer
             src={photoPath}

@@ -48,6 +48,8 @@ describe("cleanGroceryName", () => {
     expect(groceryFailure("empty")).toMatch(/ordered/);
     expect(groceryFailure("no-list")).toMatch(/open/);
     expect(groceryFailure("missing")).toMatch(/open list/);
+    expect(groceryFailure("upc")).toMatch(/barcode/i);
+    expect(parseGroceryAck({ ok: false, reason: "upc" })).toEqual({ ok: false, reason: "upc" });
   });
 });
 

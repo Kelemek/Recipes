@@ -54,7 +54,7 @@ function Tab({
       href={href}
       aria-current={current ? "page" : undefined}
       className={`flex min-h-14 flex-col items-center justify-center gap-1 px-2 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-tomato ${
-        current ? "text-tomato" : "text-ink/70"
+        current ? "text-tomato" : "text-muted"
       }`}
     >
       {children}

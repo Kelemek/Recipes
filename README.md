@@ -2,17 +2,25 @@
 
 Family recipe search and drag-and-drop meal planner at `https://recipes.romans8.net`.
 
-- **Stack:** Next.js (App Router, TypeScript, Tailwind CSS) + Supabase (`Recipe/Resume/Portfolio`, ref `jlfafedgfvkkbwcxfkdh`) + Vercel (`recipes.romans8.net`).
-- **Auth:** Invite-only Supabase Auth. Sign in with the 6-digit email code. The browser keeps that sign-in for 400 days, and each visit renews it. There is no password, password reset, or signup screen. **Settings** holds the theme and sign out. Desktop shows it in the top nav. The phone has no top header; Settings is the last bottom tab. Theme is System, Paper, or Night. System follows the device. Paper and Night stay in this browser.
-- **Data:** `public.recipes` (3,272 recipes), `public.meal_plan_entries` (Lunch & Dinner meal planner), `public.grocery_lists` / `public.grocery_list_items` (one shared grocery list), and `public.restaurants` / `public.restaurant_orders` (shared usual orders), plus 3,112 recipe photos in public Supabase Storage bucket `recipe-photos` proxied at `/photos/:path*`.
+- **Stack:** Next.js (App Router, TypeScript, Tailwind CSS) + Supabase (`Recipe/Resume/Portfolio`, ref `jlfafedgfvkkbwcxfkdh`) + Vercel (`recipes.romans8.net`). Node 24 or newer.
+- **Auth:** Invite-only Supabase Auth. Sign in with the 6-digit email code. The server writes the session cookie as httpOnly for 400 days, and each visit renews it. There is no password, password reset, or signup screen. Kitchen access also requires a row in `public.kitchen_members`. **Settings** holds the theme and sign out. Desktop shows it in the top nav. The phone has no top header; Settings is the last bottom tab. Theme is System, Paper, or Night. System follows the device. Paper and Night stay in this browser.
+- **Data:** `public.recipes` (read-only in the app), `public.meal_plan_entries` (Lunch and Dinner), `public.grocery_lists` / `public.grocery_list_items` (one shared grocery list), `public.restaurants` / `public.restaurant_orders` (shared usual orders), and `public.kitchen_members` (who may use this kitchen on the shared Auth project), plus recipe photos in public Supabase Storage bucket `recipe-photos` proxied at `/photos/:path*`.
 
 Recipe photos are served from this app at `/photos/...`. Next.js rewrites that path to the public `recipe-photos` bucket, so a page can use the stored photo path as an image address.
 
+## Recipes
+
+`/` searches titles, ingredients, course, cuisine, and main ingredient. Pagination keeps the page size in this browser. Filters hide mushroom recipes unless you choose Include mushrooms. Voice input fills the search box after a final transcript. The meal plan tray uses the same filters, including a filter with an empty search box, and stops at 48 cards.
+
+## Meal plan
+
+`/plan` shows the week or the month. On a phone the month stacks each day. Drag a recipe or a meal from its Drag handle. Open a slot to add a recipe, write a note, or move a meal to another date. **On the plan** on a recipe page uses the local calendar date.
+
 ## Grocery list
 
-Signed-in people on the invite list share one open list at `/grocery`. The tab label is **Grocery list**. An item is a name. **Scan**, beside the item field, opens the camera and reads a UPC or EAN barcode. The name is filled from Open Food Facts as the brand and product, with the package quantity in parentheses when that size is not already in the name. You can edit the name before **Add**. The barcode is saved with the item and is not shown on the list. History suggestions stay on the item field. Choosing a past name keeps the newest barcode stored for that name. **Hold** grays that row and leaves it on the open list. **Unhold** makes it active again. **Ordered** closes the list: items that were not held stay on the closed list as what was purchased, and held items move onto a new open list as active (`held = false`), including their barcode. If nothing was held, no new list is opened until the next item is added.
+Signed-in kitchen members share one open list at `/grocery`. The tab label is **Grocery list**. An item is a name. **Scan**, beside the item field, opens the camera and reads a UPC or EAN barcode. The name is filled from Open Food Facts as the brand and product, with the package quantity in parentheses when that size is not already in the name. You can edit the name before **Add**. The barcode is saved with the item and is not shown on the list. History suggestions stay on the item field. Choosing a past name keeps the newest barcode stored for that name. **Hold** grays that row and leaves it on the open list. **Unhold** makes it active again. **Ordered** asks before it closes the list: items that were not held stay on the closed list as what was purchased, and held items move onto a new open list as active (`held = false`), including their barcode. If nothing was held, no new list is opened until the next item is added. **Delete** also asks first.
 
-Apply `supabase/migrations/20261217200000_grocery_list.sql` and `supabase/migrations/20261218050000_grocery_item_upc.sql` on Supabase project `jlfafedgfvkkbwcxfkdh` before the page can read or write `upc`. Saving an item still goes through the grocery database functions. **Scan** looks up a barcode with `GET /api/open-food-facts`, which calls Open Food Facts and does not need an API key.
+Apply the grocery migrations on Supabase project `jlfafedgfvkkbwcxfkdh` before the page can read or write `upc`. Saving an item still goes through the grocery database functions. **Scan** looks up a barcode with `GET /api/open-food-facts`, which calls Open Food Facts and does not need an API key.
 
 Grokbot reads the open list with the Supabase MCP `execute_sql` tool on that project:
 
@@ -28,13 +36,29 @@ where l.status = 'open'
 order by i.created_at, i.id;
 ```
 
-Changes go through `public.add_grocery_item(name, requested_label, upc)`, `public.set_grocery_item_held(id, held)`, `public.rename_grocery_item(id, name)`, `public.delete_grocery_item(id)`, and `public.order_grocery_list()`. `upc` may be omitted. Those functions keep a single open list and make Ordered one transaction. Do not insert a second open `grocery_lists` row by hand.
+Changes go through `public.add_grocery_item(name, requested_label, upc)`, `public.set_grocery_item_held(id, held)`, `public.rename_grocery_item(id, name)`, `public.delete_grocery_item(id)`, and `public.order_grocery_list()`. `upc` may be omitted. The add function stores the signed-in email from the JWT and rejects a barcode that is not a UPC or EAN. Those functions keep a single open list and make Ordered one transaction. Do not insert a second open `grocery_lists` row by hand.
 
 ## Restaurant orders
 
-Signed-in people share one list of places at `/restaurants`. Desktop nav label is **Restaurant orders**. The phone tab label is **Restaurants**. Search matches the place name, the note, the cuisine, a person's name, and the order text. **Filters**, on the same line as search, narrows the list by cuisine and by how many times the place has been ordered. Open a place to read orders in large type. **Ordered**, at the bottom right, asks before it adds one to that count. The count is listed on each card under the people's names. **Edit** changes the name, the note, the cuisine, and anyone's order. **Add place** starts with Dad, Mom, Corey, and Taylor. Saving and deleting go through `public.save_restaurant` and `public.delete_restaurant`. Marking a visit goes through `public.mark_restaurant_ordered`.
+Signed-in kitchen members share one list of places at `/restaurants`. Desktop nav label is **Restaurant orders**. The phone tab label is **Restaurants**. Search matches the place name, the note, the cuisine, a person's name, and the order text. Search and filters stay in the URL. **Filters**, on the same line as search, narrows the list by cuisine and by how many times the place has been ordered. Open a place to read orders in large type. The detail page shows **Menu** when a menu URL is saved. **Ordered**, at the bottom right, asks before it adds one to that count. The count is listed on each card under the people's names. **Edit** changes the name, the note, the cuisine, and anyone's order. **Add place** starts with Dad, Mom, Corey, and Taylor. Saving and deleting go through `public.save_restaurant` and `public.delete_restaurant`. Marking a visit goes through `public.mark_restaurant_ordered`. Names are unique without regard to case. Name, note, cuisine, menu URL, person, and order text have length limits.
 
-Apply `supabase/migrations/20261218030000_restaurants.sql`, `supabase/migrations/20261218040000_restaurant_cuisine_counts.sql`, and `supabase/migrations/20261218060000_restaurant_menu_url.sql` on Supabase project `jlfafedgfvkkbwcxfkdh`. The first creates the tables only when they are missing. The second adds cuisine and the order count, and fills cuisine only where it is still empty. The third adds an optional `menu_url` for a link to each place's online menu. None of them reload the orders already stored there.
+## Schema on the shared Supabase project
+
+Apply these files, in this order, on `jlfafedgfvkkbwcxfkdh` after merge. They touch kitchen tables only.
+
+1. `supabase/migrations/20261217200000_grocery_list.sql`
+2. `supabase/migrations/20261218030000_restaurants.sql`
+3. `supabase/migrations/20261218040000_restaurant_cuisine_counts.sql`
+4. `supabase/migrations/20261218050000_grocery_item_upc.sql`
+5. `supabase/migrations/20261218060000_restaurant_menu_url.sql`
+6. `supabase/migrations/20261219010000_recipes_meal_plan_baseline.sql`
+7. `supabase/migrations/20261219020000_kitchen_members.sql`
+8. `supabase/migrations/20261219030000_kitchen_grants_rls.sql`
+9. `supabase/migrations/20261219040000_meal_plan_writes.sql`
+10. `supabase/migrations/20261219050000_grocery_restaurant_rpc_hardening.sql`
+11. `supabase/migrations/20261219060000_recipe_filter_options.sql`
+
+`kitchen_members` is seeded from current Auth users. A later Auth user on the shared project cannot read or write the kitchen until someone inserts that `user_id`. Do not put emails in that table.
 
 ## Run the app
 
@@ -63,4 +87,4 @@ npm run build
 
 ## CI
 
-GitHub Actions runs `npm test`, `npm run lint`, and `npm run typecheck` on pull requests and on pushes to `main`. Vercel runs the production build.
+GitHub Actions runs `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` on pull requests and on pushes to `main`. The build uses placeholder Supabase environment values. Vercel runs the production build.

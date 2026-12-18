@@ -28,6 +28,7 @@ export function PhotoViewer({
   title: string;
   onClose: () => void;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const viewRef = useRef<ZoomView>(REST);
@@ -58,6 +59,8 @@ export function PhotoViewer({
   }
 
   useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     closeRef.current?.focus();
@@ -181,7 +184,12 @@ export function PhotoViewer({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-50 grid grid-rows-[auto_1fr_auto] bg-paper" role="dialog" aria-modal="true" aria-label={`Photo of ${title}`}>
+    <dialog
+      ref={dialogRef}
+      className="fixed inset-0 z-50 m-0 grid h-full max-h-none w-full max-w-none grid-rows-[auto_1fr_auto] rounded-none border-0 bg-paper p-0"
+      aria-label={`Photo of ${title}`}
+      onClose={onClose}
+    >
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <p className="min-w-0 truncate font-semibold">{title}</p>
         <button
@@ -244,7 +252,7 @@ export function PhotoViewer({
           Fit
         </button>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 }

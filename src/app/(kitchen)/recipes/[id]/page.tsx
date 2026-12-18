@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
-import { longDate, utcIsoDate } from "@/domain/calendar";
+import { utcIsoDateMinusOne } from "@/domain/calendar";
 import { isUuid, type Nutrition, type RecipeDetail } from "@/domain/recipes";
 import { AddToPlanForm } from "@/components/add-to-plan-form";
 import { RecipePhoto } from "@/components/recipe-photo";
-import { RemoveMealButton } from "@/components/remove-meal-button";
+import { UpcomingMeals } from "@/components/upcoming-meals";
 import { getRecipe, listUpcomingMeals } from "@/server/queries";
 
 const NUTRITION_LABELS: Record<keyof Nutrition, string> = {
@@ -20,8 +20,8 @@ const NUTRITION_LABELS: Record<keyof Nutrition, string> = {
 export default async function RecipePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const today = utcIsoDate(new Date());
-  const [recipe, upcoming] = await Promise.all([getRecipe(id), listUpcomingMeals(id, today)]);
+  const fromDate = utcIsoDateMinusOne(new Date());
+  const [recipe, upcoming] = await Promise.all([getRecipe(id), listUpcomingMeals(id, fromDate)]);
   if (!recipe) notFound();
   return (
     <article className="grid min-w-0 gap-6">
@@ -65,18 +65,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
       <NutritionList nutrition={recipe.nutrition} />
       <section className="grid min-w-0 gap-3">
         <h2 className="text-2xl">On the plan</h2>
-        {upcoming.length === 0 ? <p>Nothing planned yet.</p> : null}
-        <ul className="grid gap-2">
-          {upcoming.map((entry) => (
-            <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                {longDate(entry.planDate)}, {entry.mealType === "lunch" ? "Lunch" : "Dinner"}
-                {entry.notes !== "" ? ` (${entry.notes})` : ""}
-              </span>
-              <RemoveMealButton id={entry.id} title={entry.title} />
-            </li>
-          ))}
-        </ul>
+        <UpcomingMeals entries={upcoming} />
         <AddToPlanForm recipeId={recipe.id} />
       </section>
     </article>
@@ -122,7 +111,7 @@ function NutritionList({ nutrition }: { nutrition: Nutrition | null }) {
       <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {rows.map((row) => (
           <div key={row.label}>
-            <dt className="text-sm text-ink/70">{row.label}</dt>
+            <dt className="text-sm text-muted">{row.label}</dt>
             <dd>{row.value}</dd>
           </div>
         ))}

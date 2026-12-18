@@ -3,20 +3,22 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { longDate } from "@/domain/calendar";
-import { planFailure, type MealEntry, type MealType, type PlanResult } from "@/domain/meals";
+import { isIsoDate, longDate } from "@/domain/calendar";
+import { isMealType, planFailure, type MealEntry, type MealType, type PlanResult } from "@/domain/meals";
 import type { RecipeCard } from "@/domain/recipes";
 import type { SearchFilters } from "@/domain/search";
-import { editEntry, placeNote, placeRecipe, removeEntry, searchRecipes } from "@/server/actions";
+import { editEntry, moveEntry, placeNote, placeRecipe, removeEntry, searchRecipes } from "@/server/actions";
 import { VoiceSearchField } from "@/components/voice-search-field";
 
 export function SlotSheet({
   slot,
   entries,
+  filters,
   onClose,
 }: {
   slot: { planDate: string; mealType: MealType } | null;
   entries: MealEntry[];
+  filters: SearchFilters;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -33,6 +35,7 @@ export function SlotSheet({
           key={`${slot.planDate}:${slot.mealType}`}
           slot={slot}
           entries={entries}
+          filters={filters}
           requestClose={closeSheet}
         />
       ) : null}
@@ -48,10 +51,12 @@ function closeSheet() {
 function SheetBody({
   slot,
   entries,
+  filters,
   requestClose,
 }: {
   slot: { planDate: string; mealType: MealType };
   entries: MealEntry[];
+  filters: SearchFilters;
   requestClose: () => void;
 }) {
   const router = useRouter();
@@ -68,29 +73,29 @@ function SheetBody({
     if (trimmed === "") return;
     let active = true;
     const handle = window.setTimeout(() => {
-      const filters: SearchFilters = {
+      const next: SearchFilters = {
         query: trimmed,
-        course: null,
-        cuisine: null,
-        mainIngredient: null,
-        hideMushrooms: true,
+        course: filters.course,
+        cuisine: filters.cuisine,
+        mainIngredient: filters.mainIngredient,
+        hideMushrooms: filters.hideMushrooms,
       };
-      void searchRecipes(filters)
+      void searchRecipes(next)
         .then((cards) => {
           if (!active) return;
           setResult({ query: trimmed, cards });
         })
-        .catch((error: unknown) => {
+        .catch(() => {
           if (!active) return;
           setResult({ query: trimmed, cards: [] });
-          setMessage(error instanceof Error ? error.message : "Search failed.");
+          setMessage("Search failed.");
         });
     }, 200);
     return () => {
       active = false;
       window.clearTimeout(handle);
     };
-  }, [trimmed]);
+  }, [filters.course, filters.cuisine, filters.hideMushrooms, filters.mainIngredient, trimmed]);
 
   async function run(action: Promise<PlanResult>): Promise<boolean> {
     try {
@@ -102,8 +107,8 @@ function SheetBody({
       setMessage(null);
       router.refresh();
       return true;
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save that meal.");
+    } catch {
+      setMessage("Could not save that meal.");
       return false;
     }
   }
@@ -119,14 +124,18 @@ function SheetBody({
         <h2 id="slot-sheet-title" className="text-2xl">
           {longDate(slot.planDate)} {mealLabel}
         </h2>
-        <button type="button" className="rounded-md border border-ink/20 px-3 py-1" onClick={requestClose}>
+        <button
+          type="button"
+          className="min-h-11 rounded-md border border-ink/20 px-3 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+          onClick={requestClose}
+        >
           Close
         </button>
       </div>
       {message ? <p role="status">{message}</p> : null}
       <div>
         <label htmlFor="sheet-search">Find a recipe</label>
-        <VoiceSearchField id="sheet-search" type="search" value={query} onChange={setQuery} />
+        <VoiceSearchField id="sheet-search" type="search" value={query} commitInterim={false} onChange={setQuery} />
       </div>
       {trimmed !== "" && !searching && hits.length === 0 && message === null ? (
         <p>No recipes matched.</p>
@@ -136,7 +145,7 @@ function SheetBody({
           <li key={card.id}>
             <button
               type="button"
-              className="w-full rounded-md border border-ink/15 px-3 py-2 text-left hover:bg-lift"
+              className="min-h-11 w-full rounded-md border border-ink/15 px-3 py-2 text-left hover:bg-lift"
               onClick={() => {
                 void run(
                   placeRecipe({ planDate: slot.planDate, mealType: slot.mealType, recipeId: card.id }),
@@ -174,7 +183,7 @@ function SheetBody({
           <label htmlFor="note-notes">Notes</label>
           <textarea id="note-notes" name="notes" />
         </div>
-        <button type="submit" className="rounded-md bg-green px-4 py-2 text-on-accent">
+        <button type="submit" className="min-h-11 rounded-md bg-green px-4 py-2 text-on-accent">
           Save note
         </button>
       </form>
@@ -196,6 +205,8 @@ function EntryEditor({
   entry: MealEntry;
   onRun: (action: Promise<PlanResult>) => Promise<boolean>;
 }) {
+  const [planDate, setPlanDate] = useState(entry.planDate);
+  const [mealType, setMealType] = useState<MealType>(entry.mealType);
   return (
     <form
       className="grid gap-2"
@@ -213,13 +224,47 @@ function EntryEditor({
         <label htmlFor={`notes-${entry.id}`}>Notes</label>
         <textarea id={`notes-${entry.id}`} name="notes" defaultValue={entry.notes} />
       </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`date-${entry.id}`}>Date</label>
+          <input
+            id={`date-${entry.id}`}
+            type="date"
+            value={planDate}
+            onChange={(event) => setPlanDate(event.target.value)}
+          />
+        </div>
+        <div>
+          <label htmlFor={`meal-${entry.id}`}>Meal</label>
+          <select
+            id={`meal-${entry.id}`}
+            value={mealType}
+            onChange={(event) => {
+              if (isMealType(event.target.value)) setMealType(event.target.value);
+            }}
+          >
+            <option value="lunch">Lunch</option>
+            <option value="dinner">Dinner</option>
+          </select>
+        </div>
+      </div>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="rounded-md bg-tomato px-3 py-1.5 text-on-accent">
+        <button type="submit" className="min-h-11 rounded-md bg-tomato px-3 py-1.5 text-on-accent">
           Save
         </button>
         <button
           type="button"
-          className="rounded-md border border-ink/20 px-3 py-1.5"
+          className="min-h-11 rounded-md border border-ink/20 px-3 py-1.5"
+          onClick={() => {
+            if (!isIsoDate(planDate)) return;
+            void onRun(moveEntry({ id: entry.id, planDate, mealType }));
+          }}
+        >
+          Move
+        </button>
+        <button
+          type="button"
+          className="min-h-11 rounded-md border border-ink/20 px-3 py-1.5"
           onClick={() => {
             void onRun(removeEntry({ id: entry.id }));
           }}
@@ -227,7 +272,10 @@ function EntryEditor({
           Remove
         </button>
         {entry.recipeId ? (
-          <Link href={`/recipes/${entry.recipeId}`} className="rounded-md px-3 py-1.5 hover:text-tomato">
+          <Link
+            href={`/recipes/${entry.recipeId}`}
+            className="min-h-11 rounded-md px-3 py-1.5 hover:text-tomato focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+          >
             Open recipe
           </Link>
         ) : null}

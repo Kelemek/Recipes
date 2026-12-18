@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { RestaurantList } from "@/components/restaurant-list";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
+  useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }),
 }));
 
 vi.mock("next/link", () => ({

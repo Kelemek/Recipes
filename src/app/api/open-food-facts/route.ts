@@ -4,13 +4,22 @@ import {
   decideOpenFoodFactsLookup,
   normalizeProductBarcode,
   openFoodFactsProductUrl,
+  openFoodFactsMessage,
 } from "@/domain/open-food-facts";
-import { hasSession } from "@/server/session";
+import { currentUserId, hasSession } from "@/server/session";
+import { allowOpenFoodFactsLookup } from "@/server/off-rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const signedIn = await hasSession();
+  const userId = signedIn ? await currentUserId() : null;
+  if (signedIn && userId !== null && !allowOpenFoodFactsLookup(userId)) {
+    return NextResponse.json(
+      { error: openFoodFactsMessage.rateLimit },
+      { status: 429, headers: { "cache-control": "no-store" } },
+    );
+  }
   const barcode = new URL(request.url).searchParams.get("barcode") ?? "";
   const normalized = signedIn ? normalizeProductBarcode(barcode) : null;
   const upstream = normalized ? await loadOpenFoodFacts(normalized) : null;

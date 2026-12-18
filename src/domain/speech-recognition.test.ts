@@ -23,8 +23,8 @@ describe("mapSpeechError", () => {
 });
 
 describe("speechErrorUserMessage", () => {
-  test("skips aborted and returns copy for real failures", () => {
-    expect(speechErrorUserMessage("aborted")).toBeNull();
+  test("returns copy for aborted and other failures", () => {
+    expect(speechErrorUserMessage("aborted")).toMatch(/keyboard microphone/i);
     expect(speechErrorUserMessage("denied")).toMatch(/type instead/i);
   });
 });
@@ -103,7 +103,7 @@ describe("createVoiceSearchSession", () => {
     expect(errorSession).not.toBeNull();
     const errorRecognition = recognitionRef.current;
     errorRecognition!.onerror?.({ error: "aborted" });
-    expect(onError).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith("aborted");
     errorRecognition!.onerror?.({ error: "not-allowed" });
     expect(onError).toHaveBeenCalledWith("denied");
   });

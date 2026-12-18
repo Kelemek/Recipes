@@ -11,7 +11,7 @@ export default async function LoginPage({
   const params = await searchParams;
   const next = safeNextPath(first(params.next));
   if (await hasSession()) redirect(next);
-  return <LoginForm next={next} linkError={first(params.error) === "link"} />;
+  return <LoginForm next={next} />;
 }
 
 function first(value: string | string[] | undefined): string | undefined {

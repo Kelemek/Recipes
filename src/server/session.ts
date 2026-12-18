@@ -18,6 +18,8 @@ export async function currentRequester(): Promise<{ id: string; label: string | 
   if (!isClaimRecord(claims)) return null;
   const sub = claims.sub;
   if (typeof sub !== "string" || sub === "") return null;
+  const { data: member, error: memberError } = await supabase.rpc("is_kitchen_member");
+  if (memberError || member !== true) return null;
   const email = claims.email;
   const label = typeof email === "string" && email.trim() !== "" ? email.trim() : null;
   return { id: sub, label };

@@ -10,7 +10,6 @@ function isPublicSiteAsset(pathname: string): boolean {
 export function isPublicPath(pathname: string): boolean {
   if (isPublicSiteAsset(pathname)) return true;
   if (pathname === "/login") return true;
-  if (pathname === "/auth" || pathname.startsWith("/auth/")) return true;
   if (pathname === "/photos" || pathname.startsWith("/photos/")) return true;
   return false;
 }
@@ -30,6 +29,5 @@ export function safeNextPath(value: string | null | undefined): string {
   const stop = decoded.search(/[?#]/);
   const pathOnly = stop === -1 ? decoded : decoded.slice(0, stop);
   if (pathOnly === "/login" || pathOnly.startsWith("/login/")) return "/";
-  if (pathOnly === "/auth" || pathOnly.startsWith("/auth/")) return "/";
   return value;
 }

@@ -12,11 +12,10 @@ import {
   type SearchFilters,
 } from "@/domain/search";
 import { readStoredPageSize } from "@/components/page-size-storage";
+import { FilterToggle } from "@/components/filter-toggle";
 import { VoiceSearchField } from "@/components/voice-search-field";
 
 const TYPE_DELAY_MS = 200;
-const filterButtonClass =
-  "w-full shrink-0 whitespace-nowrap rounded-md border border-ink/20 px-3 py-1.5 hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato sm:w-auto";
 
 export function SearchForm({
   filters,
@@ -44,6 +43,7 @@ export function SearchForm({
   const [hideMushrooms, setHideMushrooms] = useState(filters.hideMushrooms);
   const [open, setOpen] = useState(() => activeFilterCount(filters) > 0);
   const applied = useRef(filters);
+  const [seenFilters, setSeenFilters] = useState(filters);
   const courses = courseOptions(course === "" ? null : course);
   const cuisines = listedOptions(cuisine, choices.cuisines);
   const ingredients = listedOptions(mainIngredient, choices.mainIngredients);
@@ -53,16 +53,18 @@ export function SearchForm({
   );
   const count = activeFilterCount(draft);
 
+  if (!sameFilters(filters, seenFilters)) {
+    setSeenFilters(filters);
+    setQuery(filters.query);
+    setCourse(filters.course ?? "");
+    setCuisine(filters.cuisine ?? "");
+    setMainIngredient(filters.mainIngredient ?? "");
+    setHideMushrooms(filters.hideMushrooms);
+    if (activeFilterCount(filters) > 0) setOpen(true);
+  }
+
   useEffect(() => {
-    function onPop() {
-      const params = new URLSearchParams(window.location.search);
-      const next = filtersFromSearchParams({
-        q: params.get("q") ?? undefined,
-        c: params.get("c") ?? undefined,
-        u: params.get("u") ?? undefined,
-        i: params.get("i") ?? undefined,
-        m: params.get("m") ?? undefined,
-      });
+    function adopt(next: SearchFilters) {
       applied.current = next;
       setQuery(next.query);
       setCourse(next.course ?? "");
@@ -70,6 +72,18 @@ export function SearchForm({
       setMainIngredient(next.mainIngredient ?? "");
       setHideMushrooms(next.hideMushrooms);
       if (activeFilterCount(next) > 0) setOpen(true);
+    }
+    function onPop() {
+      const params = new URLSearchParams(window.location.search);
+      adopt(
+        filtersFromSearchParams({
+          q: params.get("q") ?? undefined,
+          c: params.get("c") ?? undefined,
+          u: params.get("u") ?? undefined,
+          i: params.get("i") ?? undefined,
+          m: params.get("m") ?? undefined,
+        }),
+      );
     }
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -129,18 +143,16 @@ export function SearchForm({
             name="q"
             type="search"
             value={query}
+            commitInterim={false}
             onChange={setQuery}
           />
         </div>
-        <button
-          type="button"
-          className={`${filterButtonClass} ${open || count > 0 ? "bg-ink/5" : ""}`}
-          aria-expanded={open}
-          aria-controls={`${idPrefix}-filters`}
+        <FilterToggle
+          open={open}
+          count={count}
+          controls={`${idPrefix}-filters`}
           onClick={() => setOpen((current) => !current)}
-        >
-          {count > 0 ? `Filters (${count})` : "Filters"}
-        </button>
+        />
       </div>
       <div id={`${idPrefix}-filters`} className={open ? "grid gap-3 sm:grid-cols-2" : "hidden"}>
         <FilterSelect
@@ -176,7 +188,9 @@ export function SearchForm({
             id={`${idPrefix}-m`}
             name="m"
             value={hideMushrooms ? "" : "show"}
-            onChange={(event) => setHideMushrooms(event.target.value !== "show")}
+            onChange={(event) => {
+              setHideMushrooms(event.target.value !== "show");
+            }}
           >
             <option value="">Hide mushrooms</option>
             <option value="show">Include mushrooms</option>

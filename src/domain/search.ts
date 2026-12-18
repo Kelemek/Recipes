@@ -16,6 +16,39 @@ export type SearchFilterChoices = {
   mainIngredients: readonly string[];
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stringList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const items: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") return null;
+    const trimmed = item.trim();
+    if (trimmed !== "") items.push(trimmed);
+  }
+  return items;
+}
+
+export function parseRecipeFilterOptions(value: unknown): SearchFilterChoices | null {
+  const record = typeof value === "string" ? parseJsonRecord(value) : isRecord(value) ? value : null;
+  if (!record) return null;
+  const cuisines = stringList(record.cuisines);
+  const mainIngredients = stringList(record.mainIngredients);
+  if (!cuisines || !mainIngredients) return null;
+  return { cuisines, mainIngredients };
+}
+
+function parseJsonRecord(value: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 type SearchScope = {
   course: string | null;
   cuisine: string | null;
@@ -64,6 +97,10 @@ export function filtersFromSearchParams(params: SearchParamInput): SearchFilters
     mainIngredient: optionalText(params.i),
     hideMushrooms: mushroom !== "show",
   };
+}
+
+export function trayIsActive(filters: SearchFilters): boolean {
+  return filters.query !== "" || activeFilterCount(filters) > 0;
 }
 
 /** Counts panel filters that differ from the defaults. The search box is separate. */

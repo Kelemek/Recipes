@@ -12,6 +12,7 @@ import {
   quietButton,
   type RestaurantDraft,
 } from "@/components/restaurant-form";
+import { RestaurantMenuLink } from "@/components/restaurant-menu-link";
 
 const orderedButton =
   "rounded-md bg-tomato px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
@@ -163,10 +164,13 @@ export function RestaurantDetail({
       {editor === null ? (
         <div className="grid gap-4">
           <div>
-            <h1 className="text-[1.75rem] leading-tight md:text-[2.125rem]">{restaurant.name}</h1>
-            {restaurant.cuisine ? <p className="mt-1 text-[15px] text-ink/70">{restaurant.cuisine}</p> : null}
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <h1 className="text-[1.75rem] leading-tight md:text-[2.125rem]">{restaurant.name}</h1>
+              <RestaurantMenuLink menuUrl={restaurant.menuUrl} name={restaurant.name} />
+            </div>
+            {restaurant.cuisine ? <p className="mt-1 text-[15px] text-muted">{restaurant.cuisine}</p> : null}
             {restaurant.notes ? <p className="mt-1.5 text-[15px] text-ink/80">{restaurant.notes}</p> : null}
-            <p className="mt-2 text-sm text-ink/60">{timesOrderedLabel(restaurant.timesOrdered)}</p>
+            <p className="mt-2 text-sm text-muted">{timesOrderedLabel(restaurant.timesOrdered)}</p>
           </div>
 
           {filled.map((order) => (
@@ -174,7 +178,10 @@ export function RestaurantDetail({
               key={order.id}
               className="grid w-full gap-2 rounded-md border border-ink/15 bg-field px-4 py-5 md:px-5"
             >
-              <span className="text-xl font-semibold md:text-[22px]">{order.memberName}</span>
+              <span className="text-xl font-semibold md:text-[22px]">
+                <span className="sr-only">Order for </span>
+                {order.memberName}
+              </span>
               <span className="whitespace-pre-line text-[19px] leading-[1.45] md:text-[21px]">{order.orderText}</span>
             </div>
           ))}

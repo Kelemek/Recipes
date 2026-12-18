@@ -171,6 +171,20 @@ describe("prepare restaurant write", () => {
     expect(prepared.restaurant.orders[0]?.id).toBeNull();
   });
 
+  test("rejects a name that is too long", () => {
+    expect(
+      prepareRestaurantWrite({
+        id: null,
+        name: "a".repeat(81),
+        notes: "",
+        cuisine: "",
+        menuUrl: "",
+        orders: [],
+      }),
+    ).toEqual({ ok: false, reason: "too-long" });
+    expect(restaurantFailure("too-long")).toMatch(/length limits/);
+  });
+
   test("rejects an id that is not a uuid", () => {
     expect(prepareRestaurantWrite({ id: "nope", name: "New", notes: "", cuisine: "", menuUrl: "", orders: [] })).toEqual({
       ok: false,

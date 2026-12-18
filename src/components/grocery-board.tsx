@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   browserCameraOpener,
@@ -29,15 +30,19 @@ import {
   renameGroceryItem,
   unholdGroceryItem,
 } from "@/server/actions";
-import { BarcodeScanner } from "@/components/barcode-scanner";
-import { VoiceSearchField } from "@/components/voice-search-field";
+import { VoiceSearchField, type VoiceSearchHandle } from "@/components/voice-search-field";
+
+const BarcodeScanner = dynamic(
+  () => import("@/components/barcode-scanner").then((mod) => mod.BarcodeScanner),
+  { ssr: false },
+);
 
 const primary =
-  "rounded-md bg-green px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
+  "min-h-11 rounded-md bg-green px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 const orderedButton =
-  "rounded-md bg-tomato px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
+  "min-h-11 rounded-md bg-tomato px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 const quiet =
-  "rounded-md border border-ink/20 px-3 py-1.5 text-sm hover:bg-ink/5 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
+  "min-h-11 rounded-md border border-ink/20 px-3 py-1.5 text-sm hover:bg-ink/5 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 
 type ScanPhase = "idle" | "starting" | "camera" | "lookup";
 
@@ -50,6 +55,7 @@ export function GroceryBoard({
 }) {
   const router = useRouter();
   const nameInput = useRef<HTMLInputElement>(null);
+  const voiceRef = useRef<VoiceSearchHandle>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const generation = useRef(0);
   const lookupAbort = useRef<AbortController | null>(null);
@@ -62,8 +68,12 @@ export function GroceryBoard({
   const [draft, setDraft] = useState("");
   const [scan, setScan] = useState<ScanPhase>("idle");
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [confirmOrder, setConfirmOrder] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const pending = pendingKey !== null;
   const scannerOpen = scan === "starting" || scan === "camera";
+  const fieldLocked = pending || scan === "starting" || scan === "camera" || scan === "lookup";
+  const micLocked = fieldLocked;
 
   useEffect(() => {
     return () => {
@@ -86,14 +96,20 @@ export function GroceryBoard({
       }
       setMessage(success);
       router.refresh();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not update the grocery list.");
+    } catch {
+      setMessage("Could not update the grocery list.");
     } finally {
       setPendingKey(null);
     }
   }
 
   function changeName(nextName: string) {
+    if (scan === "lookup") {
+      generation.current += 1;
+      lookupAbort.current?.abort();
+      lookupAbort.current = null;
+      setScan("idle");
+    }
     const next = groceryUpcAfterNameEdit({
       nextName,
       upc: scannedUpc,
@@ -155,12 +171,12 @@ export function GroceryBoard({
   }
 
   async function startScan() {
+    voiceRef.current?.stopListening();
     stopScan();
     const ticket = generation.current;
     setScan("starting");
     setMessage(null);
     try {
-      // getUserMedia starts in this click so mobile Safari still counts it as a user gesture.
       const stream = await openRearCamera(browserCameraOpener());
       if (generation.current !== ticket) {
         stopMediaTracks(stream);
@@ -183,7 +199,7 @@ export function GroceryBoard({
     streamRef.current = null;
     setCameraStream(null);
     setScan("lookup");
-    setMessage("Looking up that barcode.");
+    setMessage(null);
     const controller = new AbortController();
     lookupAbort.current = controller;
     try {
@@ -231,14 +247,15 @@ export function GroceryBoard({
         return;
       }
       setEditingId(null);
+      setConfirmOrder(false);
       setMessage(
         outcome.nextListId
           ? "Held items are on the next list."
           : "List closed. The next one starts when you add an item.",
       );
       router.refresh();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not update the grocery list.");
+    } catch {
+      setMessage("Could not update the grocery list.");
     } finally {
       setPendingKey(null);
     }
@@ -256,7 +273,8 @@ export function GroceryBoard({
         <div className="sm:col-start-1 sm:row-start-1">
           <label htmlFor="grocery-name">Item</label>
           <VoiceSearchField
-            ref={nameInput}
+            ref={voiceRef}
+            inputRef={nameInput}
             id="grocery-name"
             name="name"
             type="text"
@@ -265,7 +283,8 @@ export function GroceryBoard({
             autoComplete="off"
             required
             value={name}
-            disabled={pending}
+            disabled={micLocked}
+            transcriptMode="append"
             onChange={changeName}
             micLabel={{ idle: "Dictate item name", active: "Stop listening" }}
             trailing={
@@ -290,14 +309,20 @@ export function GroceryBoard({
             ))}
           </datalist>
         </div>
-        {scannerOpen ? (
+        {scannerOpen || scan === "lookup" ? (
           <div
             id="barcode-scanner"
             role="region"
             aria-label="Barcode scanner"
             className={`${scanSlot} grid gap-2 rounded-md border border-ink/15 bg-card p-3`}
           >
-            <p className="text-sm">{scan === "camera" ? "Point the camera at a barcode." : "Starting the camera."}</p>
+            <p className="text-sm">
+              {scan === "lookup"
+                ? "Looking up that barcode."
+                : scan === "camera"
+                  ? "Point the camera at a barcode."
+                  : "Starting the camera."}
+            </p>
             {scan === "camera" && cameraStream ? (
               <BarcodeScanner
                 stream={cameraStream}
@@ -314,7 +339,7 @@ export function GroceryBoard({
             </div>
           </div>
         ) : null}
-        <button type="submit" className={`${primary} sm:col-start-2 sm:row-start-1 sm:self-end`} disabled={pending}>
+        <button type="submit" className={`${primary} sm:col-start-2 sm:row-start-1 sm:self-end`} disabled={fieldLocked}>
           {pendingKey === "add" ? "Adding" : "Add"}
         </button>
       </form>
@@ -328,6 +353,7 @@ export function GroceryBoard({
           {items.map((item) => {
             const who = groceryRequesterDisplay(item.requestedLabel);
             const editing = editingId === item.id;
+            const confirmingDelete = confirmDeleteId === item.id;
             return (
               <li
                 key={item.id}
@@ -374,52 +400,79 @@ export function GroceryBoard({
                   </form>
                 ) : (
                   <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                    <p className={item.held ? "text-ink/70" : undefined}>
+                    <p className={item.held ? "text-muted" : undefined}>
                       <span className="font-semibold">{item.name}</span>
                       {item.held ? <span className="ml-2 text-sm font-semibold">Held</span> : null}
                       {who ? <span className="ml-2 text-sm">· {who}</span> : null}
                     </p>
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <button
-                        type="button"
-                        className={quiet}
-                        disabled={pending}
-                        aria-label={item.held ? `Unhold ${item.name}` : `Hold ${item.name}`}
-                        onClick={() => {
-                          void run(
-                            `held-${item.id}`,
-                            () => (item.held ? unholdGroceryItem(item.id) : holdGroceryItem(item.id)),
-                            item.held ? "Back on the list." : "Held.",
-                          );
-                        }}
-                      >
-                        {item.held ? "Unhold" : "Hold"}
-                      </button>
-                      <button
-                        type="button"
-                        className={quiet}
-                        disabled={pending}
-                        aria-label={`Edit ${item.name}`}
-                        onClick={() => {
-                          setEditingId(item.id);
-                          setDraft(item.name);
-                          setMessage(null);
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className={quiet}
-                        disabled={pending}
-                        aria-label={`Delete ${item.name}`}
-                        onClick={() => {
-                          void run(`delete-${item.id}`, () => deleteGroceryItem(item.id), "Removed.");
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </div>
+                    {confirmingDelete ? (
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <p className="text-sm font-semibold text-tomato">Remove {item.name}?</p>
+                        <button
+                          type="button"
+                          className={quiet}
+                          disabled={pending}
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Keep
+                        </button>
+                        <button
+                          type="button"
+                          className={quiet}
+                          disabled={pending}
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            void run(`delete-${item.id}`, () => deleteGroceryItem(item.id), "Removed.");
+                          }}
+                        >
+                          Confirm delete
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          className={quiet}
+                          disabled={pending}
+                          aria-label={item.held ? `Unhold ${item.name}` : `Hold ${item.name}`}
+                          onClick={() => {
+                            void run(
+                              `held-${item.id}`,
+                              () => (item.held ? unholdGroceryItem(item.id) : holdGroceryItem(item.id)),
+                              item.held ? "Back on the list." : "Held.",
+                            );
+                          }}
+                        >
+                          {item.held ? "Unhold" : "Hold"}
+                        </button>
+                        <button
+                          type="button"
+                          className={quiet}
+                          disabled={pending}
+                          aria-label={`Edit ${item.name}`}
+                          onClick={() => {
+                            setEditingId(item.id);
+                            setDraft(item.name);
+                            setConfirmDeleteId(null);
+                            setMessage(null);
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className={quiet}
+                          disabled={pending}
+                          aria-label={`Delete ${item.name}`}
+                          onClick={() => {
+                            setConfirmDeleteId(item.id);
+                            setMessage(null);
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </li>
@@ -433,18 +486,38 @@ export function GroceryBoard({
           <p className="text-sm">
             Ordered closes this list. Items you did not hold stay as purchased. Held items move to the next list.
           </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              className={orderedButton}
-              disabled={pending}
-              onClick={() => {
-                void markOrdered();
-              }}
-            >
-              {pendingKey === "order" ? "Saving" : "Ordered"}
-            </button>
-          </div>
+          {confirmOrder ? (
+            <div className="grid gap-3 rounded-md border border-ink/15 bg-card p-4">
+              <p className="font-semibold">Mark this list as ordered?</p>
+              <p className="text-sm">Held items move to the next list. Everything else stays as purchased.</p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button type="button" className={quiet} disabled={pending} onClick={() => setConfirmOrder(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className={orderedButton}
+                  disabled={pending}
+                  onClick={() => {
+                    void markOrdered();
+                  }}
+                >
+                  {pendingKey === "order" ? "Saving" : "Confirm ordered"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                className={orderedButton}
+                disabled={pending}
+                onClick={() => setConfirmOrder(true)}
+              >
+                Ordered
+              </button>
+            </div>
+          )}
         </div>
       ) : null}
     </div>

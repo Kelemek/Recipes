@@ -6,10 +6,12 @@ const linkClass =
 
 export function RestaurantMenuLink({
   menuUrl,
+  name,
   className = linkClass,
   onClick,
 }: {
   menuUrl: string | null;
+  name?: string;
   className?: string;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
@@ -21,6 +23,7 @@ export function RestaurantMenuLink({
       target="_blank"
       rel="noopener noreferrer"
       className={className}
+      aria-label={name ? `Menu for ${name}` : "Menu"}
       onClick={onClick}
     >
       Menu

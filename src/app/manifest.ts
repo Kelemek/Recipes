@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Family recipe search, meal planner, grocery list, and restaurant orders.",
     start_url: "/",
     display: "standalone",
-    background_color: "#1E2D3D",
-    theme_color: "#1E2D3D",
+    background_color: "#f6f1e7",
+    theme_color: "#f6f1e7",
     icons: [
       {
         src: "/icons/icon-192.png",
