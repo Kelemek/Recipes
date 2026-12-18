@@ -192,7 +192,7 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
             >
               <Link
                 href={`/restaurants/${restaurant.id}`}
-                className="flex min-w-0 flex-1 items-center justify-between gap-3 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+                className="min-w-0 flex-1 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
               >
                 <span className="grid gap-1">
                   <span className="text-[19px] font-semibold">{restaurant.name}</span>
@@ -201,9 +201,6 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
                     {members.length > 0 ? members.join(" · ") : "No orders filled in yet"}
                   </span>
                   <span className="text-sm text-ink/70">{timesOrderedLabel(restaurant.timesOrdered)}</span>
-                </span>
-                <span aria-hidden="true" className="text-xl text-ink/40">
-                  ›
                 </span>
               </Link>
               {restaurant.menuUrl ? (

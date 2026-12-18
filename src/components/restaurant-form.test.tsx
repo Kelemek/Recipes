@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { newRestaurantDraft, RestaurantForm } from "@/components/restaurant-form";
 
 describe("RestaurantForm", () => {
-  test("includes a menu URL field on create and edit", () => {
+  test("includes a menu URL text field on create", () => {
     const html = renderToStaticMarkup(
       <RestaurantForm
         mode="create"
@@ -16,9 +16,27 @@ describe("RestaurantForm", () => {
         onSubmit={() => undefined}
       />,
     );
-    expect(html).toContain('id="restaurant-menu-url"');
-    expect(html).toContain('type="url"');
+    expect(html).toContain('id="restaurant-menu-url" type="text"');
+    expect(html).not.toContain('type="url"');
     expect(html).toContain('placeholder="https://..."');
     expect(html).toContain('value="https://example.com/menu"');
+  });
+
+  test("uses the same menu URL text field on edit", () => {
+    const html = renderToStaticMarkup(
+      <RestaurantForm
+        mode="edit"
+        heading="Edit Culver's"
+        draft={{ ...newRestaurantDraft(), name: "Culver's", menuUrl: "https://culvers.com/menu" }}
+        cuisines={[]}
+        pending={false}
+        onChange={() => undefined}
+        onCancel={() => undefined}
+        onSubmit={() => undefined}
+      />,
+    );
+    expect(html).toContain('id="restaurant-menu-url" type="text"');
+    expect(html).not.toContain('type="url"');
+    expect(html).toContain('value="https://culvers.com/menu"');
   });
 });
