@@ -3,7 +3,6 @@
 /* eslint-disable react-hooks/refs -- @dnd-kit exposes callback refs on the drag bindings */
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { isIsoDate, longDate, type PlanView } from "@/domain/calendar";
@@ -47,7 +46,7 @@ export function PlanBoard({
   // so a swipe can still scroll the plan.
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 12 } }),
   );
   const today = useLocalToday();
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -237,20 +236,27 @@ function MealSlot({
   );
 }
 
+// A link on the card makes a phone preview the recipe when the card is held to drag.
 function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
+  const router = useRouter();
   const draggable = useDraggable({ id: `entry:${entry.id}` });
   return (
     <div
       ref={draggable.setNodeRef}
       style={dragSourceStyle(draggable.isDragging)}
-      className="grid gap-1 rounded bg-card px-2 py-1 text-sm"
+      className="grid gap-1 rounded bg-card px-2 py-1 text-sm select-none [-webkit-touch-callout:none]"
+      onContextMenu={(event) => event.preventDefault()}
       {...draggable.listeners}
       {...draggable.attributes}
     >
       {entry.recipeId ? (
-        <Link href={`/recipes/${entry.recipeId}`} className="hover:text-tomato">
+        <button
+          type="button"
+          className="text-left hover:text-tomato"
+          onClick={() => router.push(`/recipes/${entry.recipeId}`)}
+        >
           {entry.title}
-        </Link>
+        </button>
       ) : (
         <button type="button" className="text-left" onClick={onOpen}>
           {entry.title}
@@ -266,24 +272,27 @@ function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
 }
 
 function TrayCard({ card }: { card: RecipeCard }) {
+  const router = useRouter();
   const draggable = useDraggable({ id: `recipe:${card.id}` });
   return (
     <article
       ref={draggable.setNodeRef}
       style={dragSourceStyle(draggable.isDragging)}
-      className="relative overflow-hidden rounded-lg border border-ink/10 bg-card has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tomato"
+      className="relative overflow-hidden rounded-lg border border-ink/10 bg-card select-none [-webkit-touch-callout:none] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tomato"
+      onContextMenu={(event) => event.preventDefault()}
       {...draggable.listeners}
       {...draggable.attributes}
     >
       <RecipePhoto title={card.title} photoPath={card.photoPath} className="h-28" />
       <div className="p-3">
         <h3 className="text-lg leading-tight">
-          <Link
-            href={`/recipes/${card.id}`}
-            className="hover:text-tomato after:absolute after:inset-0 after:z-10 focus-visible:outline-hidden"
+          <button
+            type="button"
+            className="text-left hover:text-tomato after:absolute after:inset-0 after:z-10 focus-visible:outline-hidden"
+            onClick={() => router.push(`/recipes/${card.id}`)}
           >
             {card.title}
-          </Link>
+          </button>
         </h3>
         <p className="text-sm text-ink/80">{card.course ?? "No course"}</p>
       </div>
