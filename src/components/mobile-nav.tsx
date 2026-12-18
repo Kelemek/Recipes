@@ -17,7 +17,7 @@ export function MobileNav() {
       aria-label="Sections"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-ink/15 bg-paper md:hidden"
     >
-      <div className="mx-auto grid w-full max-w-5xl grid-cols-3 pb-[env(safe-area-inset-bottom)]">
+      <div className="mx-auto grid w-full max-w-5xl grid-cols-4 pb-[env(safe-area-inset-bottom)]">
         <Tab href="/" label="Recipes" current={section === "recipes"}>
           <RecipesIcon />
         </Tab>
@@ -26,6 +26,9 @@ export function MobileNav() {
         </Tab>
         <Tab href="/grocery" label="Grocery list" current={section === "grocery"}>
           <GroceryIcon />
+        </Tab>
+        <Tab href="/restaurants" label="Restaurants" current={section === "restaurants"}>
+          <RestaurantsIcon />
         </Tab>
       </div>
     </nav>
@@ -95,6 +98,21 @@ function GroceryIcon() {
         strokeWidth="1.75"
         strokeLinecap="round"
       />
+    </svg>
+  );
+}
+
+function RestaurantsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6">
+      <path
+        d="M4.5 10.5 12 4.75l7.5 5.75V19a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4.5 19v-8.5Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path d="M9.5 20.5v-6h5v6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
     </svg>
   );
 }

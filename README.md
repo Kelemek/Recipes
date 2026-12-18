@@ -4,7 +4,7 @@ Family recipe search and drag-and-drop meal planner at `https://recipes.romans8.
 
 - **Stack:** Next.js (App Router, TypeScript, Tailwind CSS) + Supabase (`Recipe/Resume/Portfolio`, ref `jlfafedgfvkkbwcxfkdh`) + Vercel (`recipes.romans8.net`).
 - **Auth:** Invite-only Supabase Auth. Sign in with the 6-digit email code. The browser keeps that sign-in for 400 days, and each visit renews it. There is no password, password reset, or signup screen.
-- **Data:** `public.recipes` (3,272 recipes), `public.meal_plan_entries` (Lunch & Dinner meal planner), and `public.grocery_lists` / `public.grocery_list_items` (one shared grocery list), plus 3,112 recipe photos in public Supabase Storage bucket `recipe-photos` proxied at `/photos/:path*`.
+- **Data:** `public.recipes` (3,272 recipes), `public.meal_plan_entries` (Lunch & Dinner meal planner), `public.grocery_lists` / `public.grocery_list_items` (one shared grocery list), and `public.restaurants` / `public.restaurant_orders` (shared usual orders), plus 3,112 recipe photos in public Supabase Storage bucket `recipe-photos` proxied at `/photos/:path*`.
 
 Recipe photos are served from this app at `/photos/...`. Next.js rewrites that path to the public `recipe-photos` bucket, so a page can use the stored photo path as an image address.
 
@@ -28,6 +28,12 @@ order by i.created_at, i.id;
 ```
 
 Changes go through `public.add_grocery_item(name, requested_label)`, `public.set_grocery_item_held(id, held)`, `public.rename_grocery_item(id, name)`, `public.delete_grocery_item(id)`, and `public.order_grocery_list()`. Those functions keep a single open list and make Ordered one transaction. Do not insert a second open `grocery_lists` row by hand.
+
+## Restaurant orders
+
+Signed-in people share one list of places at `/restaurants`. Desktop nav label is **Restaurant orders**. The phone tab label is **Restaurants**. Search matches the place name, the note, a person's name, and the order text. Open a place to read orders in large type. Tap a card to mark it ordered. The browser keeps that check until you leave the place. **Edit** changes the name, the note, and anyone's order. **Add place** starts with Dad, Mom, Corey, and Taylor. Saving and deleting go through `public.save_restaurant` and `public.delete_restaurant`.
+
+Apply `supabase/migrations/20261218030000_restaurants.sql` on Supabase project `jlfafedgfvkkbwcxfkdh`. The migration creates the tables only when they are missing, so it does not reload the orders already stored there.
 
 ## Run the app
 

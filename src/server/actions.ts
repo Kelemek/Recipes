@@ -12,6 +12,12 @@ import {
   type GroceryOrderResult,
 } from "@/domain/grocery";
 import {
+  parseRestaurantAck,
+  prepareRestaurantWrite,
+  type RestaurantAck,
+  type RestaurantInput,
+} from "@/domain/restaurants";
+import {
   appendMeal,
   editMeal,
   isMealType,
@@ -172,6 +178,40 @@ async function groceryCall(
   const parsed = parseGroceryAck(data);
   if (!parsed) throw new Error("Unexpected grocery response.");
   revalidatePath("/grocery");
+  return parsed;
+}
+
+export async function saveRestaurant(input: RestaurantInput): Promise<RestaurantAck> {
+  const prepared = prepareRestaurantWrite(input);
+  if (!prepared.ok) return prepared;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_restaurant", {
+    p_id: input.id,
+    p_name: prepared.restaurant.name,
+    p_notes: prepared.restaurant.notes,
+    p_orders: prepared.restaurant.orders.map((order) => ({
+      id: order.id,
+      memberName: order.memberName,
+      orderText: order.orderText,
+    })),
+  });
+  if (error) throw new Error(error.message);
+  const parsed = parseRestaurantAck(data);
+  if (!parsed) throw new Error("Unexpected restaurant response.");
+  revalidatePath("/restaurants");
+  if (parsed.ok) revalidatePath(`/restaurants/${parsed.id}`);
+  return parsed;
+}
+
+export async function deleteRestaurant(id: string): Promise<RestaurantAck> {
+  if (!isUuid(id)) return { ok: false, reason: "missing" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("delete_restaurant", { p_id: id });
+  if (error) throw new Error(error.message);
+  const parsed = parseRestaurantAck(data);
+  if (!parsed) throw new Error("Unexpected restaurant response.");
+  revalidatePath("/restaurants");
+  revalidatePath(`/restaurants/${id}`);
   return parsed;
 }
 
