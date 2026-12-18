@@ -1,4 +1,14 @@
+function isPublicSiteAsset(pathname: string): boolean {
+  if (pathname === "/favicon.ico") return true;
+  if (pathname === "/icon" || pathname.startsWith("/icon.")) return true;
+  if (pathname === "/apple-icon" || pathname.startsWith("/apple-icon.")) return true;
+  if (pathname === "/manifest.webmanifest") return true;
+  if (pathname === "/icons" || pathname.startsWith("/icons/")) return true;
+  return false;
+}
+
 export function isPublicPath(pathname: string): boolean {
+  if (isPublicSiteAsset(pathname)) return true;
   if (pathname === "/login") return true;
   if (pathname === "/auth" || pathname.startsWith("/auth/")) return true;
   if (pathname === "/photos" || pathname.startsWith("/photos/")) return true;
