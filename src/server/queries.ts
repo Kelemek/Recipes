@@ -5,6 +5,7 @@ import {
   SEARCH_PAGE_LIMIT,
   mergeSearchHits,
   planSearch,
+  type SearchFilterChoices,
   type SearchFilters,
   type SearchPlan,
 } from "@/domain/search";
@@ -25,6 +26,9 @@ const DETAIL_COLUMNS =
 const MEAL_COLUMNS = "id, plan_date, meal_type, recipe_id, title, notes, sort_order";
 const GROCERY_LIST_COLUMNS = "id, status";
 const GROCERY_ITEM_COLUMNS = "id, list_id, name, held, requested_by, requested_label";
+const FACET_PAGE_SIZE = 1000;
+const FACET_MAX_PAGES = 8;
+const FACET_VALUE_LIMIT = 120;
 
 async function rows(result: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<RecipeCard[]> {
   const { data, error } = await result;
@@ -63,8 +67,7 @@ export async function searchRecipeCards(filters: SearchFilters): Promise<RecipeC
   const supabase = await createClient();
   const base = () => {
     let query = supabase.from("recipes").select(CARD_COLUMNS);
-    if (plan.course !== null) query = query.eq("course", plan.course);
-    if (plan.hideMushrooms) query = query.eq("has_mushrooms", false);
+    query = scopeRecipes(query, plan);
     return query;
   };
 
@@ -196,6 +199,8 @@ function scopeRecipes<Q extends { eq(column: string, value: string | boolean): Q
 ): Q {
   let next = query;
   if (plan.course !== null) next = next.eq("course", plan.course);
+  if (plan.cuisine !== null) next = next.eq("cuisine", plan.cuisine);
+  if (plan.mainIngredient !== null) next = next.eq("main_ingredient", plan.mainIngredient);
   if (plan.hideMushrooms) next = next.eq("has_mushrooms", false);
   return next;
 }
@@ -230,6 +235,67 @@ function applyTier<
       return unreachable;
     }
   }
+}
+
+type FacetColumn = "cuisine" | "main_ingredient";
+
+export async function listRecipeFilterOptions(): Promise<SearchFilterChoices> {
+  const supabase = await createClient();
+  const [cuisines, mainIngredients] = await Promise.all([
+    distinctRecipeText(supabase, "cuisine"),
+    distinctRecipeText(supabase, "main_ingredient"),
+  ]);
+  return { cuisines, mainIngredients };
+}
+
+async function distinctRecipeText(supabase: RecipeClient, column: FacetColumn): Promise<string[]> {
+  // Pages are ordered, so one common value can fill a page. The next page
+  // starts after that value instead of rereading it.
+  const found: string[] = [];
+  const seen = new Set<string>();
+  let after: string | null = null;
+  for (let page = 0; page < FACET_MAX_PAGES && found.length < FACET_VALUE_LIMIT; page += 1) {
+    let query = supabase
+      .from("recipes")
+      .select(column)
+      .not(column, "is", null)
+      .neq(column, "")
+      .order(column, { ascending: true })
+      .limit(FACET_PAGE_SIZE);
+    if (after !== null) query = query.gt(column, after);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    const batch = facetBatch(data, column);
+    if (batch.values.length === 0 && batch.cursor === null) break;
+    for (const value of batch.values) {
+      if (seen.has(value)) continue;
+      seen.add(value);
+      found.push(value);
+      if (found.length === FACET_VALUE_LIMIT) break;
+    }
+    if (batch.cursor === null || batch.cursor === after || !batch.full) break;
+    after = batch.cursor;
+  }
+  found.sort((left, right) => left.localeCompare(right, "en", { sensitivity: "base" }));
+  return found;
+}
+
+function facetBatch(
+  data: unknown,
+  column: FacetColumn,
+): { values: string[]; cursor: string | null; full: boolean } {
+  if (!Array.isArray(data)) return { values: [], cursor: null, full: false };
+  const values: string[] = [];
+  let cursor: string | null = null;
+  for (const row of data) {
+    if (typeof row !== "object" || row === null) continue;
+    const raw = (row as Record<string, unknown>)[column];
+    if (typeof raw !== "string") continue;
+    cursor = raw;
+    const trimmed = raw.trim();
+    if (trimmed !== "") values.push(trimmed);
+  }
+  return { values, cursor, full: data.length === FACET_PAGE_SIZE };
 }
 
 function uniqueCards(groups: readonly (readonly RecipeCard[])[]): RecipeCard[] {
