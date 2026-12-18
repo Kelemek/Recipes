@@ -13,9 +13,12 @@ import {
   GROCERY_NAME_MAX,
   groceryFailure,
   groceryRequesterDisplay,
+  groceryUpcAfterNameEdit,
   type GroceryAck,
   type GroceryItem,
   type GroceryOrderResult,
+  type GrocerySuggestion,
+  type GroceryUpcSource,
 } from "@/domain/grocery";
 import { openFoodFactsMessage, scannedProductFromResponse } from "@/domain/open-food-facts";
 import {
@@ -37,13 +40,21 @@ const quiet =
 
 type ScanPhase = "idle" | "starting" | "camera" | "lookup";
 
-export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; suggestions: string[] }) {
+export function GroceryBoard({
+  items,
+  suggestions,
+}: {
+  items: GroceryItem[];
+  suggestions: GrocerySuggestion[];
+}) {
   const router = useRouter();
   const nameInput = useRef<HTMLInputElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const generation = useRef(0);
   const lookupAbort = useRef<AbortController | null>(null);
   const [name, setName] = useState("");
+  const [scannedUpc, setScannedUpc] = useState<string | null>(null);
+  const [upcSource, setUpcSource] = useState<GroceryUpcSource>("none");
   const [message, setMessage] = useState<string | null>(null);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -81,13 +92,29 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
     }
   }
 
+  function changeName(nextName: string) {
+    const next = groceryUpcAfterNameEdit({
+      nextName,
+      upc: scannedUpc,
+      source: upcSource,
+      suggestions,
+    });
+    setName(nextName);
+    setScannedUpc(next.upc);
+    setUpcSource(next.source);
+  }
+
   function add() {
     stopScan();
     void run(
       "add",
       async () => {
-        const outcome = await addGroceryItem(name);
-        if (outcome.ok) setName("");
+        const outcome = await addGroceryItem(name, scannedUpc);
+        if (outcome.ok) {
+          setName("");
+          setScannedUpc(null);
+          setUpcSource("none");
+        }
         return outcome;
       },
       "Added.",
@@ -173,6 +200,8 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
         return;
       }
       setName(product.name);
+      setScannedUpc(product.barcode);
+      setUpcSource("scan");
       setScan("idle");
       setMessage("Found. Edit the name, then add it.");
       nameInput.current?.focus();
@@ -238,7 +267,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
               value={name}
               disabled={pending}
               className="min-w-0 w-auto flex-1"
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => changeName(event.target.value)}
             />
             <button
               type="button"
@@ -256,7 +285,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
           </div>
           <datalist id="grocery-name-suggestions">
             {suggestions.map((suggestion) => (
-              <option key={suggestion} value={suggestion} />
+              <option key={suggestion.name} value={suggestion.name} />
             ))}
           </datalist>
         </div>

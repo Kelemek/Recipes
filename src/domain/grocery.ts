@@ -11,10 +11,18 @@ export type GroceryItem = {
   id: string;
   listId: string;
   name: string;
+  upc: string | null;
   held: boolean;
   requestedBy: string | null;
   requestedLabel: string | null;
 };
+
+export type GrocerySuggestion = {
+  name: string;
+  upc: string | null;
+};
+
+export type GroceryUpcSource = "scan" | "history" | "none";
 
 export type GroceryFailure = "blank" | "long" | "missing" | "empty" | "no-list";
 
@@ -51,6 +59,12 @@ export function cleanGroceryName(name: string): GroceryName {
   if (trimmed === "") return { ok: false, reason: "blank" };
   if (trimmed.length > GROCERY_NAME_MAX) return { ok: false, reason: "long" };
   return { ok: true, name: trimmed };
+}
+
+export function cleanGroceryUpc(value: string): string | null {
+  const compact = value.trim().replace(/[\s-]/g, "");
+  if (!/^\d{6,8}$|^\d{12,14}$/.test(compact)) return null;
+  return compact;
 }
 
 export function groceryFailure(reason: GroceryFailure): string {
@@ -97,6 +111,40 @@ export function suggestGroceryNames(names: readonly string[], query: string, lim
     if (matches.length >= cap) break;
   }
   return matches;
+}
+
+export function grocerySuggestionsFromRows(
+  rows: readonly { name: string; upc: string | null }[],
+  limit = 40,
+): GrocerySuggestion[] {
+  return suggestGroceryNames(
+    rows.map((row) => row.name),
+    "",
+    limit,
+  ).map((name) => ({ name, upc: newestGroceryUpc(rows, name) }));
+}
+
+export function groceryUpcAfterNameEdit(input: {
+  nextName: string;
+  upc: string | null;
+  source: GroceryUpcSource;
+  suggestions: readonly GrocerySuggestion[];
+}): { upc: string | null; source: GroceryUpcSource } {
+  if (input.nextName.trim() === "") return { upc: null, source: "none" };
+  const chosen = suggestionForName(input.suggestions, input.nextName);
+  if (chosen) return { upc: chosen.upc, source: chosen.upc === null ? "none" : "history" };
+  switch (input.source) {
+    case "scan":
+      if (input.upc === null) return { upc: null, source: "none" };
+      return { upc: input.upc, source: "scan" };
+    case "history":
+    case "none":
+      return { upc: null, source: "none" };
+    default: {
+      const unreachable: never = input.source;
+      return unreachable;
+    }
+  }
 }
 
 export function setGroceryHeld(
@@ -187,6 +235,7 @@ export function applyGroceryOrder(
       id,
       listId: nextListId,
       name: item.name,
+      upc: item.upc,
       held: false,
       requestedBy: item.requestedBy,
       requestedLabel: item.requestedLabel,
@@ -227,6 +276,7 @@ export function parseGroceryItem(value: unknown): GroceryItem | null {
     id,
     listId,
     name: cleaned.name,
+    upc: readGroceryUpc(value.upc),
     held,
     requestedBy: typeof requestedBy === "string" && requestedBy !== "" ? requestedBy : null,
     requestedLabel: typeof requestedLabel === "string" && requestedLabel.trim() !== "" ? requestedLabel.trim() : null,
@@ -254,8 +304,43 @@ export function groceryNamesFromRows(value: unknown): string[] {
   return names;
 }
 
+export function groceryHistoryFromRows(value: unknown): { name: string; upc: string | null }[] {
+  if (!Array.isArray(value)) return [];
+  const rows: { name: string; upc: string | null }[] = [];
+  for (const row of value) {
+    if (!isRecord(row) || typeof row.name !== "string") continue;
+    rows.push({ name: row.name, upc: readGroceryUpc(row.upc) });
+  }
+  return rows;
+}
+
 function closeList(id: string): GroceryList {
   return { id, status: "closed" };
+}
+
+function readGroceryUpc(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return cleanGroceryUpc(value);
+}
+
+function newestGroceryUpc(rows: readonly { name: string; upc: string | null }[], name: string): string | null {
+  const key = name.trim().toLocaleLowerCase();
+  for (const row of rows) {
+    if (row.name.trim().toLocaleLowerCase() !== key) continue;
+    const upc = row.upc === null ? null : cleanGroceryUpc(row.upc);
+    if (upc) return upc;
+  }
+  return null;
+}
+
+function suggestionForName(suggestions: readonly GrocerySuggestion[], name: string): GrocerySuggestion | null {
+  const key = name.toLocaleLowerCase();
+  for (const suggestion of suggestions) {
+    if (suggestion.name.toLocaleLowerCase() !== key) continue;
+    const upc = suggestion.upc === null ? null : cleanGroceryUpc(suggestion.upc);
+    return { name: suggestion.name, upc };
+  }
+  return null;
 }
 
 function parseJson(value: string): unknown {

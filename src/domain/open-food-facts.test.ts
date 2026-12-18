@@ -27,6 +27,8 @@ describe("normalizeProductBarcode", () => {
     expect(normalizeProductBarcode("")).toBeNull();
     expect(normalizeProductBarcode("milk")).toBeNull();
     expect(normalizeProductBarcode("12345")).toBeNull();
+    expect(normalizeProductBarcode("123456789")).toBeNull();
+    expect(normalizeProductBarcode("12345678901")).toBeNull();
     expect(normalizeProductBarcode("123456789012345")).toBeNull();
     expect(normalizeProductBarcode("012345678905x")).toBeNull();
   });
@@ -51,6 +53,30 @@ describe("formatScannedProductName", () => {
     expect(line?.length).toBe(GROCERY_NAME_MAX);
     expect(formatScannedProductName("  ", "   ")).toBeNull();
   });
+
+  test("adds a package quantity when the size is not already in the name", () => {
+    expect(formatScannedProductName("Kraft", "Macaroni & Cheese", "206 g")).toBe(
+      "Kraft Macaroni & Cheese (206 g)",
+    );
+    expect(formatScannedProductName(null, "Bananas", "1 bunch")).toBe("Bananas (1 bunch)");
+    expect(formatScannedProductName("Kraft", "Macaroni & Cheese", null)).toBe("Kraft Macaroni & Cheese");
+    expect(formatScannedProductName("Kraft", "Macaroni & Cheese", "   ")).toBe("Kraft Macaroni & Cheese");
+  });
+
+  test("does not repeat a size the name already contains", () => {
+    expect(formatScannedProductName(null, "Whole Milk 1 gal", "1 gal")).toBe("Whole Milk 1 gal");
+    expect(formatScannedProductName("Great Value", "Whole Milk 1gal", "1 GAL")).toBe("Great Value Whole Milk 1gal");
+    expect(formatScannedProductName(null, "Sparkling Water 12oz", "12 oz")).toBe("Sparkling Water 12oz");
+    expect(formatScannedProductName(null, "Sparkling Water 12 oz", "2 oz")).toBe("Sparkling Water 12 oz (2 oz)");
+  });
+
+  test("clips a line that would pass the limit once the quantity is added", () => {
+    const suffix = " (500 g)";
+    const fitting = "a".repeat(GROCERY_NAME_MAX - suffix.length);
+    expect(formatScannedProductName(null, fitting, "500 g")).toBe(`${fitting}${suffix}`);
+    const overflow = formatScannedProductName(null, "a".repeat(GROCERY_NAME_MAX), "500 g");
+    expect(overflow).toBe("a".repeat(GROCERY_NAME_MAX));
+  });
 });
 
 describe("parseOpenFoodFactsProduct", () => {
@@ -67,6 +93,7 @@ describe("parseOpenFoodFactsProduct", () => {
     ).toEqual({
       brand: "Ben & Jerry's",
       name: "Ben & Jerry's Ice Cream",
+      quantity: null,
     });
   });
 
@@ -76,7 +103,7 @@ describe("parseOpenFoodFactsProduct", () => {
         status: 1,
         product: { product_name: "  ", product_name_en: "", generic_name: "Orange juice" },
       }),
-    ).toEqual({ brand: null, name: "Orange juice" });
+    ).toEqual({ brand: null, name: "Orange juice", quantity: null });
     expect(parseOpenFoodFactsProduct({ status: 0, product: { product_name: "Missing" } })).toBeNull();
     expect(parseOpenFoodFactsProduct({ status: 1, product: {} })).toBeNull();
     expect(parseOpenFoodFactsProduct(null)).toBeNull();
@@ -89,6 +116,12 @@ describe("parseOpenFoodFactsProduct", () => {
         product: { brands: "Cheerios", product_name: "Cheerios Honey Nut" },
       }),
     ).toBe("Cheerios Honey Nut");
+    expect(
+      groceryNameFromOpenFoodFacts({
+        status: 1,
+        product: { brands: "Kraft", product_name: "Macaroni & Cheese", quantity: "206 g" },
+      }),
+    ).toBe("Kraft Macaroni & Cheese (206 g)");
   });
 });
 
@@ -111,7 +144,20 @@ describe("decideOpenFoodFactsLookup", () => {
         barcode: "0012000161152",
         upstream: upstream({ status: 1, product: { brands: "Kraft", product_name: "Macaroni & Cheese" } }),
       }),
-    ).toEqual({ status: 200, body: { name: "Kraft Macaroni & Cheese" } });
+    ).toEqual({ status: 200, body: { name: "Kraft Macaroni & Cheese", barcode: "0012000161152" } });
+    expect(
+      decideOpenFoodFactsLookup({
+        signedIn: true,
+        barcode: "0123-4567-8905",
+        upstream: upstream({
+          status: 1,
+          product: { brands: "Kraft", product_name: "Macaroni & Cheese", quantity: "206 g" },
+        }),
+      }),
+    ).toEqual({
+      status: 200,
+      body: { name: "Kraft Macaroni & Cheese (206 g)", barcode: "012345678905" },
+    });
     expect(
       decideOpenFoodFactsLookup({
         signedIn: true,
@@ -153,6 +199,7 @@ describe("open food facts wire format", () => {
     expect(`${url.origin}${url.pathname}`).toBe("https://world.openfoodfacts.org/api/v2/product/0012000161152.json");
     expect(url.searchParams.get("fields")).toContain("product_name");
     expect(url.searchParams.get("fields")).toContain("brands");
+    expect(url.searchParams.get("fields")).toContain("quantity");
     expect(OPEN_FOOD_FACTS_USER_AGENT).toContain("LarsonFamilyRecipes");
     expect(OPEN_FOOD_FACTS_USER_AGENT).toContain("https://recipes.romans8.net");
   });
@@ -160,9 +207,20 @@ describe("open food facts wire format", () => {
 
 describe("scannedProductFromResponse", () => {
   test("reads a name and turns failures into a short message", () => {
-    expect(scannedProductFromResponse(200, { name: "Kraft Macaroni & Cheese" }, false)).toEqual({
+    expect(
+      scannedProductFromResponse(200, { name: "Kraft Macaroni & Cheese", barcode: "0123-4567-8905" }, false),
+    ).toEqual({
       ok: true,
       name: "Kraft Macaroni & Cheese",
+      barcode: "012345678905",
+    });
+    expect(scannedProductFromResponse(200, { name: "Kraft Macaroni & Cheese" }, false)).toEqual({
+      ok: false,
+      message: openFoodFactsMessage.failed,
+    });
+    expect(scannedProductFromResponse(200, { name: "Milk", barcode: "123456789" }, false)).toEqual({
+      ok: false,
+      message: openFoodFactsMessage.failed,
     });
     expect(scannedProductFromResponse(401, { error: openFoodFactsMessage.signIn }, false)).toEqual({
       ok: false,

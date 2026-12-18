@@ -5,8 +5,11 @@ import {
   applyGroceryOrder,
   cleanGroceryName,
   groceryFailure,
+  groceryHistoryFromRows,
   groceryNamesFromRows,
   groceryRequesterDisplay,
+  grocerySuggestionsFromRows,
+  groceryUpcAfterNameEdit,
   parseGroceryAck,
   parseGroceryItem,
   parseGroceryItems,
@@ -28,6 +31,7 @@ function item(partial: Pick<GroceryItem, "id" | "name"> & Partial<GroceryItem>):
     id: partial.id,
     listId: partial.listId ?? openList.id,
     name: partial.name,
+    upc: partial.upc ?? null,
     held: partial.held ?? false,
     requestedBy: partial.requestedBy ?? "user-1",
     requestedLabel: partial.requestedLabel ?? "mark@example.com",
@@ -92,8 +96,8 @@ describe("hold in place", () => {
 describe("order grocery list", () => {
   test("keeps purchased rows on the closed list and moves held rows onto a new active list", () => {
     const items = [
-      item({ id: "milk", name: "Milk" }),
-      item({ id: "soap", name: "Soap", held: true, requestedLabel: "ada@example.com" }),
+      item({ id: "milk", name: "Milk", upc: "11111111" }),
+      item({ id: "soap", name: "Soap", held: true, requestedLabel: "ada@example.com", upc: "0012000161152" }),
       item({ id: "old", name: "Rice", listId: closedList.id }),
     ];
     const planned = planGroceryOrder(openList, items);
@@ -115,6 +119,8 @@ describe("order grocery list", () => {
       ["soap-next", "list-next", false, "Soap"],
     ]);
     expect(ordered.snapshot.items.find((row) => row.id === "soap-next")?.requestedLabel).toBe("ada@example.com");
+    expect(ordered.snapshot.items.find((row) => row.id === "soap-next")?.upc).toBe("0012000161152");
+    expect(ordered.snapshot.items.find((row) => row.id === "milk")?.upc).toBe("11111111");
     expect(ordered.snapshot.items.some((row) => row.id === "soap")).toBe(false);
   });
 
@@ -138,6 +144,7 @@ describe("order grocery list", () => {
         id: "soap-next",
         listId: "list-next",
         name: "Soap",
+        upc: null,
         held: false,
         requestedBy: "user-1",
         requestedLabel: "mark@example.com",
@@ -172,6 +179,7 @@ describe("grocery parsers", () => {
       id: "a",
       listId: "list-open",
       name: "Milk",
+      upc: null,
       held: true,
       requestedBy: "user-1",
       requestedLabel: "Mark",
@@ -188,6 +196,108 @@ describe("grocery parsers", () => {
     });
     expect(parseGroceryOrder({ ok: false, reason: "empty" })).toEqual({ ok: false, reason: "empty" });
     expect(parseGroceryAck({ ok: true })).toBeNull();
+    expect(
+      parseGroceryItem({
+        id: "a",
+        list_id: "list-open",
+        name: "Milk",
+        held: false,
+        upc: "0123-4567-8905",
+      })?.upc,
+    ).toBe("012345678905");
+    expect(
+      parseGroceryItem({
+        id: "a",
+        list_id: "list-open",
+        name: "Milk",
+        held: false,
+        upc: "123456789",
+      })?.upc,
+    ).toBeNull();
+  });
+});
+
+describe("grocery barcode history", () => {
+  const history = [
+    { name: "Oat milk", upc: "012345678905" as string | null },
+    { name: "Bananas", upc: null },
+  ];
+
+  test("keeps the newest code for a name and skips a code that is not a product barcode", () => {
+    expect(
+      groceryHistoryFromRows([
+        { name: "Milk", upc: "0123-4567-8905" },
+        { name: "Eggs", upc: "bad" },
+        { upc: "12345678" },
+        null,
+      ]),
+    ).toEqual([
+      { name: "Milk", upc: "012345678905" },
+      { name: "Eggs", upc: null },
+    ]);
+    expect(
+      grocerySuggestionsFromRows([
+        { name: "Oat milk", upc: null },
+        { name: "oat milk", upc: "012345678905" },
+        { name: "Oat milk", upc: "111111111111" },
+        { name: "Eggs", upc: "123456789" },
+        { name: "Eggs", upc: "12345678" },
+      ]),
+    ).toEqual([
+      { name: "Oat milk", upc: "012345678905" },
+      { name: "Eggs", upc: "12345678" },
+    ]);
+  });
+
+  test("keeps a scanned code while the name is edited, and carries history when that name is chosen", () => {
+    expect(
+      groceryUpcAfterNameEdit({
+        nextName: "Oat milk extra",
+        upc: "0012000161152",
+        source: "scan",
+        suggestions: history,
+      }),
+    ).toEqual({ upc: "0012000161152", source: "scan" });
+    expect(
+      groceryUpcAfterNameEdit({
+        nextName: "Oat milk ",
+        upc: "0012000161152",
+        source: "scan",
+        suggestions: history,
+      }),
+    ).toEqual({ upc: "0012000161152", source: "scan" });
+    expect(
+      groceryUpcAfterNameEdit({
+        nextName: "   ",
+        upc: "0012000161152",
+        source: "scan",
+        suggestions: history,
+      }),
+    ).toEqual({ upc: null, source: "none" });
+    expect(
+      groceryUpcAfterNameEdit({
+        nextName: "oat milk",
+        upc: "0012000161152",
+        source: "scan",
+        suggestions: history,
+      }),
+    ).toEqual({ upc: "012345678905", source: "history" });
+    expect(
+      groceryUpcAfterNameEdit({
+        nextName: "oat",
+        upc: "012345678905",
+        source: "history",
+        suggestions: history,
+      }),
+    ).toEqual({ upc: null, source: "none" });
+    expect(
+      groceryUpcAfterNameEdit({
+        nextName: "Bananas",
+        upc: "012345678905",
+        source: "history",
+        suggestions: history,
+      }),
+    ).toEqual({ upc: null, source: "none" });
   });
 });
 
@@ -215,5 +325,18 @@ describe("grocery migration", () => {
     expect(orderSql).toMatch(/and held = true/);
     expect(orderSql).toMatch(/reason', 'empty'/);
     expect(sql).toMatch(/function public\.add_grocery_item/);
+  });
+
+  test("stores a nullable product code and carries it when held items roll over", () => {
+    const sql = readFileSync(
+      path.join(process.cwd(), "supabase/migrations/20261218050000_grocery_item_upc.sql"),
+      "utf8",
+    );
+    expect(sql).toContain("add column if not exists upc text");
+    expect(sql).toContain("check (upc is null or upc ~ '^([0-9]{6,8}|[0-9]{12,14})$')");
+    expect(sql).toContain("drop function if exists public.add_grocery_item(text, text);");
+    expect(sql).toContain("p_upc text default null");
+    expect(sql).toContain("select v_next, name, false, requested_by, requested_label, created_at, upc");
+    expect(sql).toContain("grant execute on function public.add_grocery_item(text, text, text) to authenticated");
   });
 });

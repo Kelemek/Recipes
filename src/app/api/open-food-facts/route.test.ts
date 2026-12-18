@@ -54,14 +54,14 @@ describe("GET /api/open-food-facts", () => {
     fetchMock.mockResolvedValue(
       jsonResponse(200, {
         status: 1,
-        product: { brands: "Cheerios", product_name: "Cheerios Honey Nut" },
+        product: { brands: "Cheerios", product_name: "Cheerios Honey Nut", quantity: "18 oz" },
       }),
     );
 
     const response = await call("0123-4567-8905");
     const body: unknown = await response.json();
     expect(response.status).toBe(200);
-    expect(body).toEqual({ name: "Cheerios Honey Nut" });
+    expect(body).toEqual({ name: "Cheerios Honey Nut (18 oz)", barcode: "012345678905" });
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(JSON.stringify(body)).not.toContain("api_key");
 
@@ -71,7 +71,7 @@ describe("GET /api/open-food-facts", () => {
       "https://world.openfoodfacts.org/api/v2/product/012345678905.json",
     );
     expect(parsed.searchParams.get("fields")).toBe(
-      "product_name,product_name_en,generic_name,generic_name_en,brands",
+      "product_name,product_name_en,generic_name,generic_name_en,brands,quantity",
     );
     expect(init.cache).toBe("no-store");
     expect(init.headers).toMatchObject({
