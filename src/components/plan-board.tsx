@@ -155,7 +155,7 @@ export function PlanBoard({
         </div>
       </div>
       <DragOverlay dropAnimation={null}>
-        {activeId ? <div className="rounded-md bg-card px-3 py-2 shadow-lg">{dragTitle(activeId, shown, tray)}</div> : null}
+        {activeId ? <div className="theme-overlay rounded-md border border-ink/25 bg-card px-3 py-2">{dragTitle(activeId, shown, tray)}</div> : null}
       </DragOverlay>
       <SlotSheet slot={slot} entries={slotEntries} onClose={() => setSlot(null)} />
     </DndContext>
@@ -179,7 +179,7 @@ function DayColumn({
 }) {
   const day = Number(iso.slice(8, 10));
   return (
-    <section className={`rounded-lg border border-ink/10 bg-card p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}>
+    <section className={`rounded-lg border border-ink/10 bg-card/70 p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}>
       <h3 className={view === "week" ? "text-lg" : "text-sm"}>
         {view === "week" ? longDate(iso) : day}
       </h3>

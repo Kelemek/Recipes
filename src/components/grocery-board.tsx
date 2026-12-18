@@ -139,7 +139,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
               <li
                 key={item.id}
                 className={`rounded-md border px-3 py-2 ${
-                  item.held ? "border-ink/10 bg-ink/5" : "border-ink/15 bg-card"
+                  item.held ? "border-ink/10 bg-ink/5" : "border-ink/15 bg-field"
                 }`}
               >
                 {editing ? (
@@ -186,7 +186,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
                   </form>
                 ) : (
                   <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                    <p className={item.held ? "text-ink/50" : undefined}>
+                    <p className={item.held ? "text-ink/70" : undefined}>
                       <span className="font-semibold">{item.name}</span>
                       {item.held ? <span className="ml-2 text-sm font-semibold">Held</span> : null}
                       {who ? <span className="ml-2 text-sm">· {who}</span> : null}

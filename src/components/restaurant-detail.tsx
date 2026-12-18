@@ -171,7 +171,7 @@ export function RestaurantDetail({
           {filled.map((order) => (
             <div
               key={order.id}
-              className="grid w-full gap-2 rounded-md border border-ink/15 bg-card px-4 py-5 md:px-5"
+              className="grid w-full gap-2 rounded-md border border-ink/15 bg-field px-4 py-5 md:px-5"
             >
               <span className="text-xl font-semibold md:text-[22px]">{order.memberName}</span>
               <span className="whitespace-pre-line text-[19px] leading-[1.45] md:text-[21px]">{order.orderText}</span>
@@ -242,7 +242,7 @@ export function RestaurantDetail({
 
       {confirmOrder ? (
         <div
-          className="fixed inset-0 z-40 grid place-items-center bg-black/40 px-4"
+          className="fixed inset-0 z-40 grid place-items-center bg-backdrop px-4"
           onClick={() => {
             if (pending !== "order") setConfirmOrder(false);
           }}
@@ -252,7 +252,7 @@ export function RestaurantDetail({
             aria-modal="true"
             aria-labelledby="mark-ordered-title"
             aria-describedby="mark-ordered-body"
-            className="grid w-full max-w-sm gap-3 rounded-md border border-ink/15 bg-paper p-4"
+            className="grid w-full max-w-sm gap-3 rounded-md border border-ink/15 bg-sheet p-4"
             onClick={(event) => event.stopPropagation()}
           >
             <h2 id="mark-ordered-title" className="text-xl">

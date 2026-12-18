@@ -5,15 +5,26 @@
   --ink: #2c2416;
   --tomato: #9c3b2e;
   --green: #2f5d50;
-  --card: #fffaf3;
+  --card: #ffffff;
+  --field: #fffaf3;
+  --sheet: #f6f1e7;
+  --backdrop: rgb(44 36 22 / 0.4);
+  --lift: #ffffff;
   --on-accent: #f6f1e7;
   color-scheme: light;
 }
 
 html[data-theme="night"] {
-  --paper: #1c1814;
-  --ink: #f3eadf;
-  --card: #2a241e;
+  --paper: #1e1a15;
+  --ink: #efe6d6;
+  --tomato: #e58a76;
+  --green: #8fc2ad;
+  --card: #2a241c;
+  --field: #2a241c;
+  --sheet: #2a241c;
+  --backdrop: rgb(8 6 4 / 0.72);
+  --lift: #3a3228;
+  --on-accent: #1e1a15;
   color-scheme: dark;
 }
 
@@ -23,9 +34,25 @@ html[data-theme="night"] {
   --color-tomato: var(--tomato);
   --color-green: var(--green);
   --color-card: var(--card);
+  --color-field: var(--field);
+  --color-sheet: var(--sheet);
+  --color-backdrop: var(--backdrop);
+  --color-lift: var(--lift);
   --color-on-accent: var(--on-accent);
   --font-sans: var(--font-source-sans), "Source Sans 3", sans-serif;
   --font-display: var(--font-fraunces), Georgia, serif;
+}
+
+html[data-theme="night"] .bg-card:not(.theme-overlay) {
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
+}
+
+.theme-overlay {
+  box-shadow: 0 12px 28px rgb(44 36 22 / 0.22);
+}
+
+html[data-theme="night"] .theme-overlay {
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.62);
 }
 
 body {
@@ -58,7 +85,7 @@ body {
     width: 100%;
     border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
     border-radius: 0.5rem;
-    background: var(--card);
+    background: var(--field);
     color: var(--ink);
     padding: 0.55rem 0.75rem;
   }
@@ -73,11 +100,11 @@ dialog {
   margin: auto;
   border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
   border-radius: 0.75rem;
-  background: var(--paper);
+  background: var(--sheet);
   color: var(--ink);
   padding: 1.25rem;
 }
 
 dialog::backdrop {
-  background: rgb(44 36 22 / 0.4);
+  background: var(--backdrop);
 }
