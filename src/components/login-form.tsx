@@ -100,7 +100,7 @@ export function LoginForm({ next, linkError }: { next: string; linkError: boolea
             />
           </div>
           {message ? <p role="status">{message}</p> : null}
-          <button type="submit" className="rounded-md bg-tomato px-4 py-2 text-paper" disabled={pending !== null}>
+          <button type="submit" className="rounded-md bg-tomato px-4 py-2 text-on-accent" disabled={pending !== null}>
             {pending === "verify" ? "Checking" : "Sign in"}
           </button>
           <button
@@ -151,7 +151,7 @@ export function LoginForm({ next, linkError }: { next: string; linkError: boolea
           <input id="email" name="email" type="email" autoComplete="email" required defaultValue={email} />
         </div>
         {message ? <p role="status">{message}</p> : null}
-        <button type="submit" className="rounded-md bg-tomato px-4 py-2 text-paper" disabled={pending !== null}>
+        <button type="submit" className="rounded-md bg-tomato px-4 py-2 text-on-accent" disabled={pending !== null}>
           {pending === "send" ? "Sending" : "Email me a code"}
         </button>
       </form>

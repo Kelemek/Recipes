@@ -187,7 +187,7 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
             <li key={restaurant.id}>
               <Link
                 href={`/restaurants/${restaurant.id}`}
-                className="flex items-center justify-between gap-3 rounded-md border border-ink/15 bg-[#fffaf3] px-4 py-4 hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+                className="flex items-center justify-between gap-3 rounded-md border border-ink/15 bg-card px-4 py-4 hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
               >
                 <span className="grid gap-1">
                   <span className="text-[19px] font-semibold">{restaurant.name}</span>

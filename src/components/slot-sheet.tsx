@@ -135,7 +135,7 @@ function SheetBody({
           <li key={card.id}>
             <button
               type="button"
-              className="w-full rounded-md border border-ink/15 px-3 py-2 text-left hover:bg-white"
+              className="w-full rounded-md border border-ink/15 px-3 py-2 text-left hover:bg-ink/5"
               onClick={() => {
                 void run(
                   placeRecipe({ planDate: slot.planDate, mealType: slot.mealType, recipeId: card.id }),
@@ -173,13 +173,13 @@ function SheetBody({
           <label htmlFor="note-notes">Notes</label>
           <textarea id="note-notes" name="notes" />
         </div>
-        <button type="submit" className="rounded-md bg-green px-4 py-2 text-paper">
+        <button type="submit" className="rounded-md bg-green px-4 py-2 text-on-accent">
           Save note
         </button>
       </form>
       <ul className="grid gap-4">
         {entries.map((entry) => (
-          <li key={entry.id} className="rounded-md border border-ink/10 bg-white p-3">
+          <li key={entry.id} className="rounded-md border border-ink/10 bg-card p-3">
             <EntryEditor entry={entry} onRun={run} />
           </li>
         ))}
@@ -213,7 +213,7 @@ function EntryEditor({
         <textarea id={`notes-${entry.id}`} name="notes" defaultValue={entry.notes} />
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="rounded-md bg-tomato px-3 py-1.5 text-paper">
+        <button type="submit" className="rounded-md bg-tomato px-3 py-1.5 text-on-accent">
           Save
         </button>
         <button

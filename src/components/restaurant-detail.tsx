@@ -14,7 +14,7 @@ import {
 } from "@/components/restaurant-form";
 
 const orderedButton =
-  "rounded-md bg-tomato px-4 py-2 text-paper disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
+  "rounded-md bg-tomato px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 
 type EditorState = {
   draft: RestaurantDraft;
@@ -171,7 +171,7 @@ export function RestaurantDetail({
           {filled.map((order) => (
             <div
               key={order.id}
-              className="grid w-full gap-2 rounded-md border border-ink/15 bg-[#fffaf3] px-4 py-5 md:px-5"
+              className="grid w-full gap-2 rounded-md border border-ink/15 bg-card px-4 py-5 md:px-5"
             >
               <span className="text-xl font-semibold md:text-[22px]">{order.memberName}</span>
               <span className="whitespace-pre-line text-[19px] leading-[1.45] md:text-[21px]">{order.orderText}</span>
@@ -242,7 +242,7 @@ export function RestaurantDetail({
 
       {confirmOrder ? (
         <div
-          className="fixed inset-0 z-40 grid place-items-center bg-ink/40 px-4"
+          className="fixed inset-0 z-40 grid place-items-center bg-black/40 px-4"
           onClick={() => {
             if (pending !== "order") setConfirmOrder(false);
           }}

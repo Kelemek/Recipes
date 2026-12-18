@@ -1,21 +1,36 @@
 @import "tailwindcss";
 
+:root {
+  --paper: #f6f1e7;
+  --ink: #2c2416;
+  --tomato: #9c3b2e;
+  --green: #2f5d50;
+  --card: #fffaf3;
+  --on-accent: #f6f1e7;
+  color-scheme: light;
+}
+
+html[data-theme="night"] {
+  --paper: #1c1814;
+  --ink: #f3eadf;
+  --card: #2a241e;
+  color-scheme: dark;
+}
+
 @theme inline {
-  --color-paper: #f6f1e7;
-  --color-ink: #2c2416;
-  --color-tomato: #9c3b2e;
-  --color-green: #2f5d50;
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-tomato: var(--tomato);
+  --color-green: var(--green);
+  --color-card: var(--card);
+  --color-on-accent: var(--on-accent);
   --font-sans: var(--font-source-sans), "Source Sans 3", sans-serif;
   --font-display: var(--font-fraunces), Georgia, serif;
 }
 
-html {
-  color-scheme: light;
-}
-
 body {
-  background: #f6f1e7;
-  color: #2c2416;
+  background: var(--paper);
+  color: var(--ink);
   font-family: var(--font-sans), "Source Sans 3", sans-serif;
 }
 
@@ -41,9 +56,10 @@ body {
   select,
   textarea {
     width: 100%;
-    border: 1px solid rgb(44 36 22 / 0.2);
+    border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
     border-radius: 0.5rem;
-    background: #fffaf3;
+    background: var(--card);
+    color: var(--ink);
     padding: 0.55rem 0.75rem;
   }
 
@@ -55,10 +71,10 @@ body {
 dialog {
   width: min(36rem, calc(100% - 2rem));
   margin: auto;
-  border: 1px solid rgb(44 36 22 / 0.15);
+  border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
   border-radius: 0.75rem;
-  background: #f6f1e7;
-  color: #2c2416;
+  background: var(--paper);
+  color: var(--ink);
   padding: 1.25rem;
 }
 

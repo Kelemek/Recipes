@@ -20,9 +20,9 @@ import {
 } from "@/server/actions";
 
 const primary =
-  "rounded-md bg-green px-4 py-2 text-paper disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
+  "rounded-md bg-green px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 const orderedButton =
-  "rounded-md bg-tomato px-4 py-2 text-paper disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
+  "rounded-md bg-tomato px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 const quiet =
   "rounded-md border border-ink/20 px-3 py-1.5 text-sm hover:bg-ink/5 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 
@@ -139,7 +139,7 @@ export function GroceryBoard({ items, suggestions }: { items: GroceryItem[]; sug
               <li
                 key={item.id}
                 className={`rounded-md border px-3 py-2 ${
-                  item.held ? "border-ink/10 bg-ink/5" : "border-ink/15 bg-[#fffaf3]"
+                  item.held ? "border-ink/10 bg-ink/5" : "border-ink/15 bg-card"
                 }`}
               >
                 {editing ? (

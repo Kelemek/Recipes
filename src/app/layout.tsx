@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Source_Sans_3 } from "next/font/google";
 import { Header } from "@/components/header";
+import { ThemeSync } from "@/components/theme-sync";
+import { themeBootScript } from "@/domain/theme";
 import { hasSession } from "@/server/session";
 import "./globals.css";
 
@@ -28,8 +30,12 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const signedIn = await hasSession();
   return (
-    <html lang="en" className={`${fraunces.variable} ${sourceSans.variable}`}>
+    <html lang="en" className={`${fraunces.variable} ${sourceSans.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript() }} />
+      </head>
       <body className="flex min-h-screen flex-col bg-paper font-sans text-ink antialiased">
+        <ThemeSync />
         {signedIn ? <Header /> : null}
         <div
           className={`mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-6 ${

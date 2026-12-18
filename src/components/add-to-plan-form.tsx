@@ -37,7 +37,7 @@ export function AddToPlanForm({ recipeId }: { recipeId: string }) {
         <textarea id="plan-notes" name="notes" />
       </div>
       <div className="sm:col-span-2">
-        <button type="submit" className="rounded-md bg-green px-4 py-2 text-paper" disabled={pending}>
+        <button type="submit" className="rounded-md bg-green px-4 py-2 text-on-accent" disabled={pending}>
           {pending ? "Adding" : "Add to the plan"}
         </button>
         <FormStatus state={state} />
