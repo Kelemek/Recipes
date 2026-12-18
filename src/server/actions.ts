@@ -198,6 +198,7 @@ export async function saveRestaurant(input: RestaurantInput): Promise<Restaurant
     p_name: prepared.restaurant.name,
     p_notes: prepared.restaurant.notes,
     p_cuisine: prepared.restaurant.cuisine,
+    p_menu_url: prepared.restaurant.menuUrl,
     p_orders: prepared.restaurant.orders.map((order) => ({
       id: order.id,
       memberName: order.memberName,

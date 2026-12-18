@@ -22,6 +22,7 @@ import {
   quietButton,
   type RestaurantDraft,
 } from "@/components/restaurant-form";
+import { RestaurantMenuLink } from "@/components/restaurant-menu-link";
 
 const filterButtonClass =
   "w-full shrink-0 whitespace-nowrap rounded-md border border-ink/20 px-3 py-1.5 hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato sm:w-auto";
@@ -54,6 +55,7 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
         name: next.name,
         notes: next.notes,
         cuisine: next.cuisine,
+        menuUrl: next.menuUrl,
         orders: next.orders.map((order) => ({
           id: order.id,
           memberName: order.memberName,
@@ -184,10 +186,13 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
         {shown.map((restaurant) => {
           const members = filledMemberNames(restaurant);
           return (
-            <li key={restaurant.id}>
+            <li
+              key={restaurant.id}
+              className="flex items-center gap-2 rounded-md border border-ink/15 bg-field px-4 py-4"
+            >
               <Link
                 href={`/restaurants/${restaurant.id}`}
-                className="flex items-center justify-between gap-3 rounded-md border border-ink/15 bg-field px-4 py-4 hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+                className="flex min-w-0 flex-1 items-center justify-between gap-3 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
               >
                 <span className="grid gap-1">
                   <span className="text-[19px] font-semibold">{restaurant.name}</span>
@@ -201,6 +206,12 @@ export function RestaurantList({ restaurants }: { restaurants: Restaurant[] }) {
                   ›
                 </span>
               </Link>
+              {restaurant.menuUrl ? (
+                <RestaurantMenuLink
+                  menuUrl={restaurant.menuUrl}
+                  onClick={(event) => event.stopPropagation()}
+                />
+              ) : null}
             </li>
           );
         })}

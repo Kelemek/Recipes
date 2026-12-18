@@ -29,7 +29,7 @@ const MEAL_COLUMNS = "id, plan_date, meal_type, recipe_id, title, notes, sort_or
 const GROCERY_LIST_COLUMNS = "id, status";
 const GROCERY_ITEM_COLUMNS = "id, list_id, name, held, requested_by, requested_label, upc";
 const RESTAURANT_COLUMNS =
-  "id, name, notes, cuisine, times_ordered, restaurant_orders(id, member_name, order_text, sort_order)";
+  "id, name, notes, cuisine, menu_url, times_ordered, restaurant_orders(id, member_name, order_text, sort_order)";
 const FACET_PAGE_SIZE = 1000;
 const FACET_MAX_PAGES = 8;
 const FACET_VALUE_LIMIT = 120;

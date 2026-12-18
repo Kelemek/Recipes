@@ -9,9 +9,11 @@ import {
   parseRestaurant,
   parseRestaurantAck,
   parseRestaurants,
+  normalizeRestaurantMenuUrl,
   prepareRestaurantWrite,
   restaurantCuisineOptions,
   restaurantFailure,
+  safeRestaurantMenuHref,
   timesOrderedLabel,
   visibleRestaurants,
   type Restaurant,
@@ -30,8 +32,9 @@ function place(
   notes: string | null = null,
   cuisine: string | null = null,
   timesOrdered = 0,
+  menuUrl: string | null = null,
 ): Restaurant {
-  return { id, name, notes, cuisine, timesOrdered, orders };
+  return { id, name, notes, cuisine, menuUrl, timesOrdered, orders };
 }
 
 function filters(
@@ -107,6 +110,7 @@ describe("prepare restaurant write", () => {
       name: "  Culver's  ",
       notes: "  ",
       cuisine: "  American ",
+      menuUrl: "  ",
       orders: [
         { id: DAD, memberName: " Dad ", orderText: "  pork loin  " },
         { id: null, memberName: "   ", orderText: "skip me" },
@@ -119,6 +123,7 @@ describe("prepare restaurant write", () => {
         name: "Culver's",
         notes: null,
         cuisine: "American",
+        menuUrl: null,
         orders: [
           { id: DAD, memberName: "Dad", orderText: "pork loin", sortOrder: 0 },
           { id: MOM, memberName: "Mom", orderText: "", sortOrder: 1 },
@@ -128,7 +133,7 @@ describe("prepare restaurant write", () => {
   });
 
   test("rejects a blank name and people who share a name", () => {
-    expect(prepareRestaurantWrite({ id: null, name: "  ", notes: "", cuisine: "", orders: [] })).toEqual({
+    expect(prepareRestaurantWrite({ id: null, name: "  ", notes: "", cuisine: "", menuUrl: "", orders: [] })).toEqual({
       ok: false,
       reason: "blank-name",
     });
@@ -138,6 +143,7 @@ describe("prepare restaurant write", () => {
         name: "New",
         notes: "note",
         cuisine: "",
+        menuUrl: "",
         orders: [
           { id: DAD, memberName: "Dad", orderText: "a" },
           { id: null, memberName: " dad ", orderText: "b" },
@@ -146,6 +152,7 @@ describe("prepare restaurant write", () => {
     ).toEqual({ ok: false, reason: "duplicate-member" });
     expect(restaurantFailure("blank-name")).toMatch(/name/);
     expect(restaurantFailure("duplicate-name")).toMatch(/already saved/);
+    expect(restaurantFailure("invalid-menu-url")).toMatch(/https/);
   });
 
   test("starts a new place without existing order ids", () => {
@@ -154,6 +161,7 @@ describe("prepare restaurant write", () => {
       name: "New",
       notes: "Window side",
       cuisine: "   ",
+      menuUrl: "",
       orders: [{ id: DAD, memberName: "Dad", orderText: "tea" }],
     });
     expect(prepared.ok).toBe(true);
@@ -164,10 +172,42 @@ describe("prepare restaurant write", () => {
   });
 
   test("rejects an id that is not a uuid", () => {
-    expect(prepareRestaurantWrite({ id: "nope", name: "New", notes: "", cuisine: "", orders: [] })).toEqual({
+    expect(prepareRestaurantWrite({ id: "nope", name: "New", notes: "", cuisine: "", menuUrl: "", orders: [] })).toEqual({
       ok: false,
       reason: "missing",
     });
+  });
+
+  test("normalizes menu URLs and rejects unsafe schemes", () => {
+    expect(normalizeRestaurantMenuUrl("")).toEqual({ ok: true, url: null });
+    expect(normalizeRestaurantMenuUrl("  culvers.com/menu  ")).toEqual({
+      ok: true,
+      url: "https://culvers.com/menu",
+    });
+    expect(normalizeRestaurantMenuUrl("https://example.com/menu.pdf")).toEqual({
+      ok: true,
+      url: "https://example.com/menu.pdf",
+    });
+    expect(normalizeRestaurantMenuUrl("http://localhost:3000/menu")).toEqual({
+      ok: true,
+      url: "http://localhost:3000/menu",
+    });
+    expect(normalizeRestaurantMenuUrl("javascript:alert(1)")).toEqual({ ok: false, reason: "invalid-menu-url" });
+    expect(normalizeRestaurantMenuUrl("ftp://files.example/menu")).toEqual({ ok: false, reason: "invalid-menu-url" });
+    expect(prepareRestaurantWrite({ id: null, name: "New", notes: "", cuisine: "", menuUrl: "not a url!!!", orders: [] })).toEqual({
+      ok: false,
+      reason: "invalid-menu-url",
+    });
+    expect(
+      prepareRestaurantWrite({
+        id: null,
+        name: "New",
+        notes: "",
+        cuisine: "",
+        menuUrl: "menu.example.com",
+        orders: [],
+      }).ok,
+    ).toBe(true);
   });
 });
 
@@ -178,6 +218,7 @@ describe("restaurant parsers", () => {
       name: "  Arby's ",
       notes: "  ",
       cuisine: " American ",
+      menu_url: " https://arbys.com/menu ",
       times_ordered: 2,
       restaurant_orders: [
         { id: MOM, member_name: "Mom", order_text: "cakes", sort_order: 2 },
@@ -189,6 +230,7 @@ describe("restaurant parsers", () => {
       name: "Arby's",
       notes: null,
       cuisine: "American",
+      menuUrl: "https://arbys.com/menu",
       timesOrdered: 2,
       orders: [
         { id: DAD, memberName: "Dad", orderText: "", sortOrder: 0 },
@@ -198,6 +240,10 @@ describe("restaurant parsers", () => {
     expect(parseRestaurants([restaurant && { id: "bad" }])).toBeNull();
     expect(parseRestaurant({ id: PLACE, name: "Arby's", times_ordered: 0, restaurant_orders: {} })).toBeNull();
     expect(parseRestaurant({ id: PLACE, name: "Arby's", cuisine: null, restaurant_orders: [] })).toBeNull();
+    expect(safeRestaurantMenuHref("https://example.com/menu")).toBe("https://example.com/menu");
+    expect(safeRestaurantMenuHref("javascript:evil()")).toBeNull();
+    expect(parseRestaurant({ id: PLACE, name: "Arby's", menu_url: "javascript:evil()", times_ordered: 0, restaurant_orders: [] }))
+      .toMatchObject({ menuUrl: null });
   });
 
   test("reads a save acknowledgement", () => {
@@ -246,5 +292,17 @@ describe("restaurant migration", () => {
     expect(sql.toLowerCase()).not.toMatch(/drop table/);
     expect(sql.toLowerCase()).not.toMatch(/truncate table/);
     expect(sql).not.toMatch(/times_ordered\s*=\s*[1-9]/);
+  });
+
+  test("adds menu_url and extends save_restaurant", () => {
+    const sql = readFileSync(
+      path.join(process.cwd(), "supabase/migrations/20261218060000_restaurant_menu_url.sql"),
+      "utf8",
+    );
+    expect(sql).toMatch(/add column if not exists menu_url text/);
+    expect(sql).toMatch(/restaurants_menu_url_check/);
+    expect(sql).toMatch(/p_menu_url text/);
+    expect(sql).toMatch(/invalid-menu-url/);
+    expect(sql.toLowerCase()).not.toMatch(/drop table/);
   });
 });

@@ -14,6 +14,7 @@ export type Restaurant = {
   name: string;
   notes: string | null;
   cuisine: string | null;
+  menuUrl: string | null;
   timesOrdered: number;
   orders: RestaurantOrder[];
 };
@@ -29,6 +30,7 @@ export type RestaurantInput = {
   name: string;
   notes: string;
   cuisine: string;
+  menuUrl: string;
   orders: OrderInput[];
 };
 
@@ -43,6 +45,7 @@ export type PreparedRestaurant = {
   name: string;
   notes: string | null;
   cuisine: string | null;
+  menuUrl: string | null;
   orders: PreparedOrder[];
 };
 
@@ -63,7 +66,12 @@ export type RestaurantListFilters = {
   timesOrdered: TimesOrderedFilter;
 };
 
-export type RestaurantFailure = "blank-name" | "duplicate-member" | "duplicate-name" | "missing";
+export type RestaurantFailure =
+  | "blank-name"
+  | "duplicate-member"
+  | "duplicate-name"
+  | "invalid-menu-url"
+  | "missing";
 
 export type RestaurantAck = { ok: true; id: string } | { ok: false; reason: RestaurantFailure };
 
@@ -72,6 +80,7 @@ export function isRestaurantFailure(value: string): value is RestaurantFailure {
     case "blank-name":
     case "duplicate-member":
     case "duplicate-name":
+    case "invalid-menu-url":
     case "missing":
       return true;
     default:
@@ -87,6 +96,8 @@ export function restaurantFailure(reason: RestaurantFailure): string {
       return "Each person needs a different name.";
     case "duplicate-name":
       return "A restaurant with that name is already saved.";
+    case "invalid-menu-url":
+      return "Menu URL must be a valid http or https link. Try starting with https://";
     case "missing":
       return "That restaurant is no longer here.";
     default: {
@@ -105,6 +116,8 @@ export function prepareRestaurantWrite(
 
   const notes = input.notes.trim();
   const cuisine = input.cuisine.trim();
+  const menuUrl = normalizeRestaurantMenuUrl(input.menuUrl);
+  if (!menuUrl.ok) return menuUrl;
   const orders: PreparedOrder[] = [];
   const seen = new Set<string>();
   for (const order of input.orders) {
@@ -128,9 +141,37 @@ export function prepareRestaurantWrite(
       name,
       notes: notes === "" ? null : notes,
       cuisine: cuisine === "" ? null : cuisine,
+      menuUrl: menuUrl.url,
       orders,
     },
   };
+}
+
+export type MenuUrlResult = { ok: true; url: string | null } | { ok: false; reason: "invalid-menu-url" };
+
+export function normalizeRestaurantMenuUrl(raw: string): MenuUrlResult {
+  const trimmed = raw.trim();
+  if (trimmed === "") return { ok: true, url: null };
+  const candidate = hasUrlScheme(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return { ok: false, reason: "invalid-menu-url" };
+    }
+    if (parsed.username !== "" || parsed.password !== "") {
+      return { ok: false, reason: "invalid-menu-url" };
+    }
+    return { ok: true, url: parsed.href };
+  } catch {
+    return { ok: false, reason: "invalid-menu-url" };
+  }
+}
+
+export function safeRestaurantMenuHref(menuUrl: string | null): string | null {
+  if (menuUrl === null) return null;
+  const normalized = normalizeRestaurantMenuUrl(menuUrl);
+  if (!normalized.ok || normalized.url === null) return null;
+  return normalized.url;
 }
 
 export function visibleRestaurants(
@@ -198,6 +239,7 @@ export function parseRestaurant(value: unknown): Restaurant | null {
     name: name.trim(),
     notes: readNotes(value.notes),
     cuisine: readNotes(value.cuisine),
+    menuUrl: readMenuUrl(value.menu_url),
     timesOrdered,
     orders,
   };
@@ -298,6 +340,19 @@ function readNotes(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const notes = value.trim();
   return notes === "" ? null : notes;
+}
+
+function readMenuUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  const normalized = normalizeRestaurantMenuUrl(trimmed);
+  if (!normalized.ok || normalized.url === null) return null;
+  return normalized.url;
+}
+
+function hasUrlScheme(value: string): boolean {
+  return /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//.test(value);
 }
 
 function readCount(value: unknown): number | null {
