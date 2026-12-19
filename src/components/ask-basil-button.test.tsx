@@ -104,8 +104,36 @@ async function movePointer(
   });
 }
 
+function touchAt(clientX: number, clientY: number, target: EventTarget) {
+  const touch = { identifier: 1, target, clientX, clientY };
+  for (const type of ["touchstart", "touchmove"] as const) {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "touches", { value: [touch] });
+    Object.defineProperty(event, "changedTouches", { value: [touch] });
+    target.dispatchEvent(event);
+  }
+}
+
+async function moveTouch(clientX: number, clientY: number, target: EventTarget) {
+  await act(async () => {
+    touchAt(clientX, clientY, target);
+  });
+}
+
+function mountFooterTab() {
+  const nav = document.createElement("nav");
+  nav.setAttribute("aria-label", "Sections");
+  const tab = document.createElement("a");
+  tab.href = "/";
+  tab.textContent = "Recipes";
+  nav.append(tab);
+  document.body.append(nav);
+  return tab;
+}
+
 afterEach(() => {
   cleanup();
+  document.querySelector('nav[aria-label="Sections"]')?.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -202,6 +230,41 @@ describe("AskBasilButton", () => {
     const moved = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(transform);
     expect(Number(moved?.[1])).toBeGreaterThan(0);
     expect(Number(moved?.[2])).toBe(0);
+  });
+
+  test("moves the eye group toward a touch on a footer tab", async () => {
+    mockMatchMedia({ reducedMotion: false });
+    const frames = installAnimationFrames();
+    render(<AskBasilButton />);
+    const link = screen.getByRole("link", { name: "Ask Basil" });
+    mockButtonBox(link);
+    const tab = mountFooterTab();
+    await moveTouch(40, 200, tab);
+    await act(async () => {
+      frames.flush();
+    });
+    const transform = eyeGroup(link).getAttribute("transform") ?? "";
+    expect(transform).not.toBe("translate(0 0)");
+    const moved = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(transform);
+    expect(Number(moved?.[1])).toBeLessThan(0);
+    expect(Number(moved?.[2])).toBeGreaterThan(0);
+  });
+
+  test("moves the eye group toward a document touch", async () => {
+    mockMatchMedia({ reducedMotion: false });
+    const frames = installAnimationFrames();
+    render(<AskBasilButton />);
+    const link = screen.getByRole("link", { name: "Ask Basil" });
+    mockButtonBox(link);
+    await moveTouch(40, 40, document);
+    await act(async () => {
+      frames.flush();
+    });
+    const transform = eyeGroup(link).getAttribute("transform") ?? "";
+    expect(transform).not.toBe("translate(0 0)");
+    const moved = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(transform);
+    expect(Number(moved?.[1])).toBeLessThan(0);
+    expect(Number(moved?.[2])).toBeLessThan(0);
   });
 
   test("leaves the eyes at rest when motion is reduced", async () => {
