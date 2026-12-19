@@ -179,42 +179,30 @@ describe("apple speech priming", () => {
     }) as unknown as SpeechRecognitionCtor;
     createVoiceSearchSession({ onTranscript: vi.fn() }, Ctor)?.start();
 
-    const spoken: string[] = [];
-    let closed = false;
+    const spoken: { text: string; volume: number }[] = [];
     const win = {
       navigator: { userAgent: "iPhone", platform: "iPhone", maxTouchPoints: 5 },
+      SpeechSynthesisUtterance: class {
+        text: string;
+        volume = 1;
+        rate = 1;
+        lang = "";
+        onend: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor(text: string) {
+          this.text = text;
+        }
+      },
       speechSynthesis: {
         cancel() {},
-        speak(utterance: { text: string }) {
-          spoken.push(utterance.text);
+        speak(utterance: { text: string; volume: number; onend: (() => void) | null }) {
+          spoken.push({ text: utterance.text, volume: utterance.volume });
+          utterance.onend?.();
         },
-      },
-      AudioContext: class {
-        state = "running";
-        sampleRate = 22050;
-        destination = {};
-        createBuffer() {
-          return {};
-        }
-        createBufferSource() {
-          return {
-            buffer: null,
-            connect() {},
-            start() {},
-          };
-        }
-        resume() {
-          return Promise.resolve();
-        }
-        close() {
-          closed = true;
-          return Promise.resolve();
-        }
       },
     } as unknown as Window;
 
     await primeAppleSpeechCapture(win);
-    expect(spoken).toEqual([]);
-    expect(closed).toBe(true);
+    expect(spoken).toEqual([{ text: " ", volume: 0 }]);
   });
 });

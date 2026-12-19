@@ -35,12 +35,14 @@ export type SpeechRecognitionLike = {
 export type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 type AudioContextCtor = new () => AudioContext;
+type SpeechSynthesisUtteranceCtor = new (text?: string) => SpeechSynthesisUtterance;
 
 type WindowWithSpeech = Window & {
   SpeechRecognition?: SpeechRecognitionCtor;
   webkitSpeechRecognition?: SpeechRecognitionCtor;
   AudioContext?: AudioContextCtor;
   webkitAudioContext?: AudioContextCtor;
+  SpeechSynthesisUtterance?: SpeechSynthesisUtteranceCtor;
 };
 
 export const speechErrorMessage: Record<SpeechRecognitionErrorKind, string> = {
@@ -59,7 +61,7 @@ export const VOICE_LISTEN_TIMEOUT_MESSAGE =
   "Listening timed out. Try again, or use the keyboard microphone.";
 export const VOICE_TEARDOWN_WAIT_MS = 1000;
 export const VOICE_EARLY_END_MS = 500;
-export const VOICE_APPLE_PRIME_TIMEOUT_MS = 400;
+export const VOICE_APPLE_PRIME_TIMEOUT_MS = 1000;
 
 export function mapSpeechError(error: string): SpeechRecognitionErrorKind {
   switch (error) {
@@ -169,9 +171,7 @@ function audioContextCtor(win: Window): AudioContextCtor | null {
   return null;
 }
 
-/** Wake the Apple audio session without playing a spoken prompt. */
-export function primeAppleSpeechCapture(win: Window = window): Promise<void> {
-  if (!isAppleTouchBrowser(win) || !speechRecognitionHasStarted()) return Promise.resolve();
+function pulseAppleAudioContext(win: Window): Promise<void> {
   const Ctor = audioContextCtor(win);
   if (!Ctor) return Promise.resolve();
   return new Promise((resolve) => {
@@ -199,6 +199,45 @@ export function primeAppleSpeechCapture(win: Window = window): Promise<void> {
       finish();
     }
   });
+}
+
+function speakSilentApplePrime(
+  synth: SpeechSynthesis,
+  Utterance: SpeechSynthesisUtteranceCtor,
+): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    globalThis.setTimeout(finish, VOICE_APPLE_PRIME_TIMEOUT_MS);
+    try {
+      const utterance = new Utterance(" ");
+      utterance.volume = 0;
+      utterance.rate = 10;
+      utterance.lang = "en-US";
+      utterance.onend = finish;
+      utterance.onerror = finish;
+      synth.cancel();
+      synth.speak(utterance);
+    } catch {
+      finish();
+    }
+  });
+}
+
+/** Wake later Apple listens without speaking an audible prompt. */
+export function primeAppleSpeechCapture(win: Window = window): Promise<void> {
+  if (!isAppleTouchBrowser(win) || !speechRecognitionHasStarted()) return Promise.resolve();
+  const speechWindow = win as WindowWithSpeech;
+  const synth = speechWindow.speechSynthesis;
+  const Utterance = speechWindow.SpeechSynthesisUtterance;
+  if (synth && typeof Utterance === "function") {
+    return speakSilentApplePrime(synth, Utterance);
+  }
+  return pulseAppleAudioContext(win);
 }
 
 export function createVoiceSearchSession(
