@@ -7,7 +7,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useVoiceSearch } from "@/components/use-voice-search";
 import { resetSpeechRecognitionActivity, VOICE_START_TIMEOUT_MS } from "@/domain/speech-recognition";
-import { resetVoiceSearchRegistry } from "@/domain/voice-search-registry";
+import { resetVoiceSearchController } from "@/domain/voice-search-controller";
 
 type ResultEvent = {
   resultIndex: number;
@@ -99,13 +99,13 @@ function VoiceProbe({
 beforeEach(() => {
   FakeRecognition.instances = [];
   Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: FakeRecognition });
-  resetVoiceSearchRegistry();
+  resetVoiceSearchController();
   resetSpeechRecognitionActivity();
 });
 
 afterEach(() => {
   cleanup();
-  resetVoiceSearchRegistry();
+  resetVoiceSearchController();
   resetSpeechRecognitionActivity();
   Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
   Object.defineProperty(window.navigator, "userAgent", {
@@ -324,32 +324,19 @@ describe("useVoiceSearch", () => {
     );
   });
 
-  test("primes later iPhone listens before starting recognition", async () => {
+  test("starts later iPhone listens without speaking a prompt", async () => {
     const user = userEvent.setup();
     const spoken: string[] = [];
     Object.defineProperty(window.navigator, "userAgent", {
       configurable: true,
       get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)",
     });
-    Object.defineProperty(window, "SpeechSynthesisUtterance", {
-      configurable: true,
-      value: class {
-        text: string;
-        lang = "";
-        onend: ((event: Event) => void) | null = null;
-        onerror: ((event: Event) => void) | null = null;
-        constructor(text: string) {
-          this.text = text;
-        }
-      },
-    });
     Object.defineProperty(window, "speechSynthesis", {
       configurable: true,
       value: {
         cancel() {},
-        speak(utterance: { text: string; onend: ((event: Event) => void) | null }) {
+        speak(utterance: { text: string }) {
           spoken.push(utterance.text);
-          utterance.onend?.(new Event("end"));
         },
       },
     });
@@ -364,8 +351,8 @@ describe("useVoiceSearch", () => {
     expect(screen.getByText("idle")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Mic" }));
-    await waitFor(() => expect(spoken).toEqual(["Listening"]));
-    expect(screen.getByText("listening")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("listening")).toBeTruthy());
+    expect(spoken).toEqual([]);
     expect(FakeRecognition.instances.length).toBeGreaterThan(1);
   });
 });

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { VoiceSearchField } from "@/components/voice-search-field";
 import { resetSpeechRecognitionActivity } from "@/domain/speech-recognition";
-import { resetVoiceSearchRegistry } from "@/domain/voice-search-registry";
+import { resetVoiceSearchController } from "@/domain/voice-search-controller";
 
 type ResultEvent = {
   resultIndex: number;
@@ -59,13 +59,13 @@ function SearchBox() {
 beforeEach(() => {
   HeldEndRecognition.instances = [];
   Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: HeldEndRecognition });
-  resetVoiceSearchRegistry();
+  resetVoiceSearchController();
   resetSpeechRecognitionActivity();
 });
 
 afterEach(() => {
   cleanup();
-  resetVoiceSearchRegistry();
+  resetVoiceSearchController();
   resetSpeechRecognitionActivity();
 });
 
