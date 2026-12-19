@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useVoiceSearch } from "@/components/use-voice-search";
-import { VOICE_START_TIMEOUT_MS } from "@/domain/speech-recognition";
+import { resetSpeechRecognitionActivity, VOICE_START_TIMEOUT_MS } from "@/domain/speech-recognition";
 import { resetVoiceSearchRegistry } from "@/domain/voice-search-registry";
 
 type ResultEvent = {
@@ -100,12 +100,18 @@ beforeEach(() => {
   FakeRecognition.instances = [];
   Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: FakeRecognition });
   resetVoiceSearchRegistry();
+  resetSpeechRecognitionActivity();
 });
 
 afterEach(() => {
   cleanup();
   resetVoiceSearchRegistry();
+  resetSpeechRecognitionActivity();
   Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+  Object.defineProperty(window.navigator, "userAgent", {
+    configurable: true,
+    get: () => "Mozilla/5.0",
+  });
   vi.useRealTimers();
 });
 
@@ -267,6 +273,98 @@ describe("useVoiceSearch", () => {
 
     expect(screen.getByText("idle")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+    expect(FakeRecognition.instances.length).toBeGreaterThan(1);
+  });
+
+  test("retries a listen that dies while the previous tab session is still ending", async () => {
+    const user = userEvent.setup();
+    let ending = false;
+    class BusyUntilEndRecognition extends FakeRecognition {
+      start() {
+        if (ending) {
+          this.started = true;
+          queueMicrotask(() => this.onend?.());
+          return;
+        }
+        super.start();
+      }
+
+      abort() {
+        ending = true;
+        window.setTimeout(() => {
+          ending = false;
+          this.onend?.();
+        }, 800);
+      }
+
+      stop() {
+        this.abort();
+      }
+    }
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: BusyUntilEndRecognition,
+    });
+    const first = render(<VoiceProbe value="" onChange={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+    first.unmount();
+
+    render(<VoiceProbe value="" onChange={() => undefined} />);
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    await waitFor(
+      () => {
+        expect(screen.getByText("listening")).toBeTruthy();
+        FakeRecognition.instances.at(-1)?.hear("stew", true);
+        expect(screen.getByLabelText("Voice field")).toHaveProperty("value", "stew");
+      },
+      { timeout: 2000 },
+    );
+  });
+
+  test("primes later iPhone listens before starting recognition", async () => {
+    const user = userEvent.setup();
+    const spoken: string[] = [];
+    Object.defineProperty(window.navigator, "userAgent", {
+      configurable: true,
+      get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)",
+    });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      configurable: true,
+      value: class {
+        text: string;
+        lang = "";
+        onend: ((event: Event) => void) | null = null;
+        onerror: ((event: Event) => void) | null = null;
+        constructor(text: string) {
+          this.text = text;
+        }
+      },
+    });
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        cancel() {},
+        speak(utterance: { text: string; onend: ((event: Event) => void) | null }) {
+          spoken.push(utterance.text);
+          utterance.onend?.(new Event("end"));
+        },
+      },
+    });
+    render(<VoiceProbe value="" onChange={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(spoken).toEqual([]);
+    act(() => {
+      FakeRecognition.instances[0]?.hear("soup", true);
+      FakeRecognition.instances[0]?.finish();
+    });
+    expect(screen.getByText("idle")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    await waitFor(() => expect(spoken).toEqual(["Listening"]));
     expect(screen.getByText("listening")).toBeTruthy();
     expect(FakeRecognition.instances.length).toBeGreaterThan(1);
   });

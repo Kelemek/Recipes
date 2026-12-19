@@ -37,6 +37,7 @@ export type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 type WindowWithSpeech = Window & {
   SpeechRecognition?: SpeechRecognitionCtor;
   webkitSpeechRecognition?: SpeechRecognitionCtor;
+  SpeechSynthesisUtterance?: typeof SpeechSynthesisUtterance;
 };
 
 export const speechErrorMessage: Record<SpeechRecognitionErrorKind, string> = {
@@ -53,6 +54,10 @@ export const VOICE_LISTEN_TIMEOUT_MS = 8000;
 export const VOICE_START_RETRY_MS = 250;
 export const VOICE_LISTEN_TIMEOUT_MESSAGE =
   "Listening timed out. Try again, or use the keyboard microphone.";
+export const VOICE_TEARDOWN_WAIT_MS = 1000;
+export const VOICE_EARLY_END_MS = 500;
+export const VOICE_APPLE_PRIME_TIMEOUT_MS = 2500;
+export const VOICE_APPLE_PRIME_PHRASE = "Listening";
 
 export function mapSpeechError(error: string): SpeechRecognitionErrorKind {
   switch (error) {
@@ -102,6 +107,82 @@ export type VoiceSearchSessionCallbacks = {
   onError?: (kind: SpeechRecognitionErrorKind) => void;
 };
 
+let speechSessionsInFlight = 0;
+let speechSessionsStarted = 0;
+let speechIdleWaiters: Array<() => void> = [];
+
+function markSpeechSessionStarted(): void {
+  speechSessionsInFlight += 1;
+  speechSessionsStarted += 1;
+}
+
+function markSpeechSessionEnded(): void {
+  if (speechSessionsInFlight === 0) return;
+  speechSessionsInFlight -= 1;
+  if (speechSessionsInFlight > 0) return;
+  const waiters = speechIdleWaiters;
+  speechIdleWaiters = [];
+  for (const waiter of waiters) waiter();
+}
+
+export function speechRecognitionInFlight(): boolean {
+  return speechSessionsInFlight > 0;
+}
+
+export function speechRecognitionHasStarted(): boolean {
+  return speechSessionsStarted > 0;
+}
+
+export function waitForSpeechRecognitionIdle(timeoutMs: number): Promise<void> {
+  if (speechSessionsInFlight === 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = globalThis.setTimeout(() => {
+      speechIdleWaiters = speechIdleWaiters.filter((waiter) => waiter !== finish);
+      resolve();
+    }, timeoutMs);
+    function finish() {
+      globalThis.clearTimeout(timer);
+      resolve();
+    }
+    speechIdleWaiters.push(finish);
+  });
+}
+
+export function resetSpeechRecognitionActivity(): void {
+  speechSessionsInFlight = 0;
+  speechSessionsStarted = 0;
+  speechIdleWaiters = [];
+}
+
+export function isAppleTouchBrowser(win: Window = window): boolean {
+  const ua = win.navigator.userAgent;
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  return win.navigator.platform === "MacIntel" && win.navigator.maxTouchPoints > 1;
+}
+
+export function primeAppleSpeechCapture(win: Window = window): Promise<void> {
+  if (!isAppleTouchBrowser(win) || !speechRecognitionHasStarted()) return Promise.resolve();
+  const speechWindow = win as WindowWithSpeech;
+  const synth = speechWindow.speechSynthesis;
+  const Utterance = speechWindow.SpeechSynthesisUtterance;
+  if (!synth || typeof Utterance !== "function") return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const utterance = new Utterance(VOICE_APPLE_PRIME_PHRASE);
+    utterance.lang = "en-US";
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    globalThis.setTimeout(finish, VOICE_APPLE_PRIME_TIMEOUT_MS);
+    synth.cancel();
+    synth.speak(utterance);
+  });
+}
+
 export function createVoiceSearchSession(
   callbacks: VoiceSearchSessionCallbacks,
   ctor: SpeechRecognitionCtor | null = speechRecognitionCtor(),
@@ -113,8 +194,19 @@ export function createVoiceSearchSession(
   recognition.lang = "en-US";
   recognition.maxAlternatives = 1;
 
+  let started = false;
+  let finished = false;
+  const finish = () => {
+    if (!started || finished) return;
+    finished = true;
+    markSpeechSessionEnded();
+  };
+
   recognition.onstart = () => callbacks.onStart?.();
-  recognition.onend = () => callbacks.onEnd?.();
+  recognition.onend = () => {
+    finish();
+    callbacks.onEnd?.();
+  };
   recognition.onerror = (event) => {
     callbacks.onError?.(mapSpeechError(event.error));
   };
@@ -125,9 +217,23 @@ export function createVoiceSearchSession(
   };
 
   return {
-    start: () => recognition.start(),
+    start: () => {
+      if (!started) {
+        started = true;
+        markSpeechSessionStarted();
+      }
+      try {
+        recognition.start();
+      } catch (error) {
+        finish();
+        throw error;
+      }
+    },
     stop: () => recognition.stop(),
-    abort: () => recognition.abort(),
+    abort: () => {
+      recognition.abort();
+      globalThis.setTimeout(finish, VOICE_TEARDOWN_WAIT_MS);
+    },
   };
 }
 

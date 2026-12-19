@@ -3,12 +3,19 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import {
   createVoiceSearchSession,
+  isAppleTouchBrowser,
+  primeAppleSpeechCapture,
   speechErrorUserMessage,
+  speechRecognitionHasStarted,
+  speechRecognitionInFlight,
   voiceSearchSupported,
+  waitForSpeechRecognitionIdle,
+  VOICE_EARLY_END_MS,
   VOICE_LISTEN_TIMEOUT_MESSAGE,
   VOICE_LISTEN_TIMEOUT_MS,
   VOICE_START_RETRY_MS,
   VOICE_START_TIMEOUT_MS,
+  VOICE_TEARDOWN_WAIT_MS,
   type SpeechRecognitionErrorKind,
   type VoiceSearchSessionCallbacks,
 } from "@/domain/speech-recognition";
@@ -24,6 +31,16 @@ function clientSupported(): boolean {
 
 function serverSupported(): boolean {
   return false;
+}
+
+function haltRecognition(session: ReturnType<typeof createVoiceSearchSession>): void {
+  if (!session) return;
+  try {
+    if (isAppleTouchBrowser()) session.stop();
+    else session.abort();
+  } catch {
+    session.abort();
+  }
 }
 
 export function useVoiceSearch({
@@ -48,6 +65,9 @@ export function useVoiceSearch({
   const generationRef = useRef(0);
   const listeningRef = useRef(false);
   const pendingTranscriptRef = useRef<string | null>(null);
+  const heardTranscriptRef = useRef(false);
+  const startedAtRef = useRef(0);
+  const earlyRetryRef = useRef(0);
   const commitInterimRef = useRef(commitInterim);
   const onChangeRef = useRef(onChange);
   const supported = useSyncExternalStore(subscribeSupported, clientSupported, serverSupported);
@@ -93,7 +113,7 @@ export function useVoiceSearch({
     clearRetry();
     const session = sessionRef.current;
     sessionRef.current = null;
-    session?.abort();
+    haltRecognition(session);
     pendingTranscriptRef.current = null;
     setListeningState(false);
     setPreview(null);
@@ -126,16 +146,27 @@ export function useVoiceSearch({
     function releaseIfHidden() {
       if (document.hidden) releaseIfListening();
     }
+    function releaseIfShown() {
+      if (document.hidden) return;
+      if (!listeningRef.current) return;
+      if (speechRecognitionInFlight()) return;
+      commitPending();
+      abandon();
+    }
     document.addEventListener("visibilitychange", releaseIfHidden);
+    document.addEventListener("visibilitychange", releaseIfShown);
     window.addEventListener("pagehide", releaseIfListening);
+    window.addEventListener("pageshow", releaseIfShown);
     return () => {
       document.removeEventListener("visibilitychange", releaseIfHidden);
+      document.removeEventListener("visibilitychange", releaseIfShown);
       window.removeEventListener("pagehide", releaseIfListening);
+      window.removeEventListener("pageshow", releaseIfShown);
       intentionalStop.current = true;
       generationRef.current += 1;
       if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
       if (retryRef.current !== null) window.clearTimeout(retryRef.current);
-      sessionRef.current?.abort();
+      haltRecognition(sessionRef.current);
       sessionRef.current = null;
       releaseVoiceSearch(id);
     };
@@ -169,6 +200,9 @@ export function useVoiceSearch({
     intentionalStop.current = false;
     baselineRef.current = value;
     pendingTranscriptRef.current = null;
+    heardTranscriptRef.current = false;
+    startedAtRef.current = Date.now();
+    earlyRetryRef.current = 0;
     setListeningState(true);
     setStatus("Listening…");
 
@@ -181,6 +215,32 @@ export function useVoiceSearch({
       },
       onEnd: () => {
         if (generationRef.current !== generation || sessionRef.current === null) return;
+        const endedEarly =
+          !intentionalStop.current &&
+          !heardTranscriptRef.current &&
+          earlyRetryRef.current < 3 &&
+          Date.now() - startedAtRef.current < VOICE_EARLY_END_MS;
+        if (endedEarly) {
+          earlyRetryRef.current += 1;
+          sessionRef.current = null;
+          releaseVoiceSearch(owner.current);
+          retryRef.current = window.setTimeout(() => {
+            retryRef.current = null;
+            if (generationRef.current !== generation) return;
+            void waitForSpeechRecognitionIdle(VOICE_TEARDOWN_WAIT_MS).then(() => {
+              if (generationRef.current !== generation) return;
+              const next = attach();
+              if (!next) {
+                abandon();
+                setStatus(speechErrorUserMessage("other"));
+                return;
+              }
+              startedAtRef.current = Date.now();
+              begin(next);
+            });
+          }, VOICE_START_RETRY_MS);
+          return;
+        }
         clearTimer();
         clearRetry();
         commitPending();
@@ -191,6 +251,7 @@ export function useVoiceSearch({
       },
       onTranscript: (text, kind) => {
         if (generationRef.current !== generation || sessionRef.current === null) return;
+        heardTranscriptRef.current = true;
         armTimer(generation, VOICE_LISTEN_TIMEOUT_MS);
         const next = applyTranscript(text);
         pendingTranscriptRef.current = next;
@@ -243,18 +304,36 @@ export function useVoiceSearch({
           if (generationRef.current !== generation) return;
           const previous = sessionRef.current;
           sessionRef.current = null;
-          previous?.abort();
-          const next = attach();
-          if (!next) {
-            abandon();
-            setStatus(speechErrorUserMessage("other"));
-            return;
-          }
-          begin(next);
+          haltRecognition(previous);
+          void waitForSpeechRecognitionIdle(VOICE_TEARDOWN_WAIT_MS).then(() => {
+            if (generationRef.current !== generation) return;
+            const next = attach();
+            if (!next) {
+              abandon();
+              setStatus(speechErrorUserMessage("other"));
+              return;
+            }
+            begin(next);
+          });
         }, VOICE_START_RETRY_MS);
       }
     };
-    begin(session);
+    const launch = () => {
+      if (generationRef.current !== generation) return;
+      begin(session);
+    };
+    const startWhenReady = () => {
+      if (speechRecognitionInFlight()) {
+        void waitForSpeechRecognitionIdle(VOICE_TEARDOWN_WAIT_MS).then(launch);
+        return;
+      }
+      launch();
+    };
+    if (isAppleTouchBrowser() && speechRecognitionHasStarted()) {
+      void primeAppleSpeechCapture().then(startWhenReady);
+    } else {
+      startWhenReady();
+    }
   }, [
     abandon,
     applyTranscript,
