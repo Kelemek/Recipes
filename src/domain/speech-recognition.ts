@@ -34,10 +34,13 @@ export type SpeechRecognitionLike = {
 
 export type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
+type AudioContextCtor = new () => AudioContext;
+
 type WindowWithSpeech = Window & {
   SpeechRecognition?: SpeechRecognitionCtor;
   webkitSpeechRecognition?: SpeechRecognitionCtor;
-  SpeechSynthesisUtterance?: typeof SpeechSynthesisUtterance;
+  AudioContext?: AudioContextCtor;
+  webkitAudioContext?: AudioContextCtor;
 };
 
 export const speechErrorMessage: Record<SpeechRecognitionErrorKind, string> = {
@@ -56,8 +59,7 @@ export const VOICE_LISTEN_TIMEOUT_MESSAGE =
   "Listening timed out. Try again, or use the keyboard microphone.";
 export const VOICE_TEARDOWN_WAIT_MS = 1000;
 export const VOICE_EARLY_END_MS = 500;
-export const VOICE_APPLE_PRIME_TIMEOUT_MS = 2500;
-export const VOICE_APPLE_PRIME_PHRASE = "Listening";
+export const VOICE_APPLE_PRIME_TIMEOUT_MS = 400;
 
 export function mapSpeechError(error: string): SpeechRecognitionErrorKind {
   switch (error) {
@@ -160,12 +162,18 @@ export function isAppleTouchBrowser(win: Window = window): boolean {
   return win.navigator.platform === "MacIntel" && win.navigator.maxTouchPoints > 1;
 }
 
+function audioContextCtor(win: Window): AudioContextCtor | null {
+  const speechWindow = win as WindowWithSpeech;
+  if (typeof speechWindow.AudioContext === "function") return speechWindow.AudioContext;
+  if (typeof speechWindow.webkitAudioContext === "function") return speechWindow.webkitAudioContext;
+  return null;
+}
+
+/** Wake the Apple audio session without playing a spoken prompt. */
 export function primeAppleSpeechCapture(win: Window = window): Promise<void> {
   if (!isAppleTouchBrowser(win) || !speechRecognitionHasStarted()) return Promise.resolve();
-  const speechWindow = win as WindowWithSpeech;
-  const synth = speechWindow.speechSynthesis;
-  const Utterance = speechWindow.SpeechSynthesisUtterance;
-  if (!synth || typeof Utterance !== "function") return Promise.resolve();
+  const Ctor = audioContextCtor(win);
+  if (!Ctor) return Promise.resolve();
   return new Promise((resolve) => {
     let settled = false;
     const finish = () => {
@@ -173,13 +181,23 @@ export function primeAppleSpeechCapture(win: Window = window): Promise<void> {
       settled = true;
       resolve();
     };
-    const utterance = new Utterance(VOICE_APPLE_PRIME_PHRASE);
-    utterance.lang = "en-US";
-    utterance.onend = finish;
-    utterance.onerror = finish;
     globalThis.setTimeout(finish, VOICE_APPLE_PRIME_TIMEOUT_MS);
-    synth.cancel();
-    synth.speak(utterance);
+    try {
+      const context = new Ctor();
+      const buffer = context.createBuffer(1, 1, context.sampleRate || 22050);
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      const resume = context.state === "suspended" ? context.resume() : Promise.resolve();
+      void resume
+        .then(() => {
+          source.start();
+          return context.close();
+        })
+        .then(finish, finish);
+    } catch {
+      finish();
+    }
   });
 }
 

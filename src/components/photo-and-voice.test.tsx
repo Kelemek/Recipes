@@ -8,7 +8,7 @@ import { BarcodeScanner } from "@/components/barcode-scanner";
 import { PhotoViewer } from "@/components/photo-viewer";
 import { useVoiceSearch } from "@/components/use-voice-search";
 import { resetSpeechRecognitionActivity } from "@/domain/speech-recognition";
-import { resetVoiceSearchRegistry } from "@/domain/voice-search-registry";
+import { resetVoiceSearchController } from "@/domain/voice-search-controller";
 
 const scan = vi.hoisted(() => vi.fn());
 
@@ -37,13 +37,13 @@ beforeEach(() => {
   Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { configurable: true, get: () => 640 });
   scan.mockReset();
   scan.mockReturnValue({ stop: vi.fn() });
-  resetVoiceSearchRegistry();
+  resetVoiceSearchController();
   resetSpeechRecognitionActivity();
 });
 
 afterEach(() => {
   cleanup();
-  resetVoiceSearchRegistry();
+  resetVoiceSearchController();
   resetSpeechRecognitionActivity();
 });
 

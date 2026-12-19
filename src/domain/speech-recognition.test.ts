@@ -161,7 +161,7 @@ describe("apple speech priming", () => {
     ).toBe(false);
   });
 
-  test("speaks a short prompt before a later Apple listen", async () => {
+  test("wakes a later Apple listen without speaking", async () => {
     const recognitionRef: { current: SpeechRecognitionLike | null } = { current: null };
     const Ctor = vi.fn(function Mock(this: SpeechRecognitionLike) {
       recognitionRef.current = this;
@@ -180,27 +180,41 @@ describe("apple speech priming", () => {
     createVoiceSearchSession({ onTranscript: vi.fn() }, Ctor)?.start();
 
     const spoken: string[] = [];
+    let closed = false;
     const win = {
       navigator: { userAgent: "iPhone", platform: "iPhone", maxTouchPoints: 5 },
-      SpeechSynthesisUtterance: class {
-        text: string;
-        lang = "";
-        onend: ((event: Event) => void) | null = null;
-        onerror: ((event: Event) => void) | null = null;
-        constructor(text: string) {
-          this.text = text;
-        }
-      },
       speechSynthesis: {
         cancel() {},
-        speak(utterance: { text: string; onend: ((event: Event) => void) | null }) {
+        speak(utterance: { text: string }) {
           spoken.push(utterance.text);
-          utterance.onend?.(new Event("end"));
         },
+      },
+      AudioContext: class {
+        state = "running";
+        sampleRate = 22050;
+        destination = {};
+        createBuffer() {
+          return {};
+        }
+        createBufferSource() {
+          return {
+            buffer: null,
+            connect() {},
+            start() {},
+          };
+        }
+        resume() {
+          return Promise.resolve();
+        }
+        close() {
+          closed = true;
+          return Promise.resolve();
+        }
       },
     } as unknown as Window;
 
     await primeAppleSpeechCapture(win);
-    expect(spoken).toEqual(["Listening"]);
+    expect(spoken).toEqual([]);
+    expect(closed).toBe(true);
   });
 });
