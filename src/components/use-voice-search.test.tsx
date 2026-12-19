@@ -105,6 +105,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetVoiceSearchRegistry();
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
   vi.useRealTimers();
 });
 
@@ -217,5 +218,56 @@ describe("useVoiceSearch", () => {
     expect(screen.getByText("listening")).toBeTruthy();
     expect(screen.getByText("Listening…")).toBeTruthy();
     expect(screen.queryByText(/did not work/i)).toBeNull();
+  });
+
+  test("starts listening again after the field remounts on another page", async () => {
+    const user = userEvent.setup();
+    const first = render(<VoiceProbe value="" onChange={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+    act(() => {
+      FakeRecognition.instances[0]?.hear("soup", true);
+    });
+
+    first.unmount();
+    render(<VoiceProbe value="" onChange={() => undefined} />);
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+    expect(FakeRecognition.instances.length).toBeGreaterThan(1);
+    act(() => {
+      FakeRecognition.instances.at(-1)?.hear("stew", true);
+    });
+    expect(screen.getByLabelText("Voice field")).toHaveProperty("value", "stew");
+  });
+
+  test("starts a new listen after the browser kills recognition while the tab is hidden", async () => {
+    const user = userEvent.setup();
+    class SilentKillRecognition extends FakeRecognition {
+      stop() {}
+      abort() {}
+    }
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: SilentKillRecognition,
+    });
+    render(<VoiceProbe value="" onChange={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    expect(screen.getByText("idle")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+    expect(FakeRecognition.instances.length).toBeGreaterThan(1);
   });
 });
