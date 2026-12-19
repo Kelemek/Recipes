@@ -148,6 +148,7 @@ export function GroceryBoard({
   }
 
   function add() {
+    voiceRef.current?.stopListening();
     stopScan();
     const cleanedName = name.trim();
     if (cleanedName === "") return;
