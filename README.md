@@ -10,7 +10,7 @@ Recipe photos are served from this app at `/photos/...`. The photo route fetches
 
 ## Recipes
 
-`/` searches titles, ingredients, course, cuisine, and main ingredient. Pagination keeps the page size in this browser. Filters hide mushroom recipes unless you choose Include mushrooms. The meal plan tray uses the same filters, including a filter with an empty search box, and stops at 48 cards.
+`/` searches titles, ingredients, course, cuisine, and main ingredient. Pagination keeps the page size in this browser. Filters hide mushroom recipes unless you choose Include mushrooms. A microphone button records a short clip in the browser and fills the search box after Grok speech-to-text. The same button sits on plan search, restaurant search, the slot sheet, and the grocery item field. Grocery dictation fills the name and does not add the item. **Scan** stops a grocery recording. The meal plan tray uses the same filters, including a filter with an empty search box, and stops at 48 cards.
 
 ## Meal plan
 
@@ -18,7 +18,7 @@ Recipe photos are served from this app at `/photos/...`. The photo route fetches
 
 ## Grocery list
 
-Signed-in kitchen members share one open list at `/grocery`. The tab label is **Grocery list**. An item is a name. **Scan**, beside the item field, opens the camera and reads a UPC or EAN barcode. The name is filled from Open Food Facts as the brand and product, with the package quantity in parentheses when that size is not already in the name. You can edit the name before **Add**. The barcode is saved with the item and is not shown on the list. History suggestions stay on the item field. Choosing a past name keeps the newest barcode stored for that name. **Hold** grays that row and leaves it on the open list. **Unhold** makes it active again. **Ordered** asks before it closes the list: items that were not held stay on the closed list as what was purchased, and held items move onto a new open list as active (`held = false`), including their barcode. If nothing was held, no new list is opened until the next item is added. **Delete** also asks first.
+Signed-in kitchen members share one open list at `/grocery`. The tab label is **Grocery list**. An item is a name. The microphone fills the item name. **Scan**, beside the item field, opens the camera and reads a UPC or EAN barcode. Scan stops a recording in progress. The name is filled from Open Food Facts as the brand and product, with the package quantity in parentheses when that size is not already in the name. You can edit the name before **Add**. The barcode is saved with the item and is not shown on the list. History suggestions stay on the item field. Choosing a past name keeps the newest barcode stored for that name. **Hold** grays that row and leaves it on the open list. **Unhold** makes it active again. **Ordered** asks before it closes the list: items that were not held stay on the closed list as what was purchased, and held items move onto a new open list as active (`held = false`), including their barcode. If nothing was held, no new list is opened until the next item is added. **Delete** also asks first.
 
 Apply the grocery migrations on Supabase project `jlfafedgfvkkbwcxfkdh` before the page can read or write `upc`. Saving an item still goes through the grocery database functions. **Scan** looks up a barcode with `GET /api/open-food-facts`, which calls Open Food Facts and does not need an API key.
 
@@ -68,7 +68,7 @@ Install dependencies:
 npm install
 ```
 
-Copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` plus `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. If the publishable key is unset, the app reads `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+Copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` plus `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. If the publishable key is unset, the app reads `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Set `XAI_API_KEY` on the server for voice input. The browser never sees that key.
 
 Start the dev server:
 
