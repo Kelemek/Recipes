@@ -94,6 +94,14 @@ function eyeGroup(link: HTMLElement): SVGGElement {
   return group as SVGGElement;
 }
 
+function blinkGroup(link: HTMLElement): SVGGElement {
+  const group = eyeGroup(link).querySelector("g");
+  if (!(group instanceof SVGGElement) && group?.namespaceURI !== "http://www.w3.org/2000/svg") {
+    throw new Error("missing blink group");
+  }
+  return group as SVGGElement;
+}
+
 function mockButtonBox(link: HTMLElement) {
   vi.spyOn(link, "getBoundingClientRect").mockReturnValue({
     x: 100,
@@ -108,14 +116,27 @@ function mockButtonBox(link: HTMLElement) {
   });
 }
 
-async function movePointer(clientX: number, clientY: number) {
+async function movePointer(
+  clientX: number,
+  clientY: number,
+  {
+    pointerType = "mouse",
+    target = window,
+  }: {
+    pointerType?: string;
+    target?: EventTarget;
+  } = {},
+) {
   await act(async () => {
-    window.dispatchEvent(new PointerEvent("pointermove", { clientX, clientY }));
+    target.dispatchEvent(
+      new PointerEvent("pointermove", { clientX, clientY, pointerType, bubbles: true }),
+    );
   });
 }
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -135,16 +156,12 @@ describe("clampEyeOffset", () => {
 });
 
 describe("basilEyesFollowPointer", () => {
-  test("follows a fine pointer when motion is allowed", () => {
-    expect(basilEyesFollowPointer({ pointerFine: true, reducedMotion: false })).toBe(true);
-  });
-
-  test("stays still for a coarse pointer", () => {
-    expect(basilEyesFollowPointer({ pointerFine: false, reducedMotion: false })).toBe(false);
+  test("follows when motion is allowed", () => {
+    expect(basilEyesFollowPointer({ reducedMotion: false })).toBe(true);
   });
 
   test("stays still when motion is reduced", () => {
-    expect(basilEyesFollowPointer({ pointerFine: true, reducedMotion: true })).toBe(false);
+    expect(basilEyesFollowPointer({ reducedMotion: true })).toBe(false);
   });
 });
 
@@ -165,7 +182,7 @@ describe("AskBasilButton", () => {
     expect(link.querySelector("img")).toBeNull();
   });
 
-  test("clips the named link to Basil's silhouette without a circular frame", () => {
+  test("clips the named link to Basil's teal body without a black disc", () => {
     mockMatchMedia({ pointerFine: false, reducedMotion: false });
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
@@ -175,30 +192,35 @@ describe("AskBasilButton", () => {
     expect(classes).not.toContain("bg-card");
     const avatar = link.querySelector("svg");
     expect(avatar).toBeTruthy();
+    expect(avatar?.querySelector("circle")).toBeNull();
     const clip = avatar?.querySelector("clipPath#ask-basil-silhouette");
     expect(clip).toBeTruthy();
-    const disc = clip?.querySelector("circle");
-    expect(disc?.getAttribute("cx")).toBe("256");
-    expect(disc?.getAttribute("cy")).toBe("256");
-    expect(disc?.getAttribute("r")).toBe("256");
+    const clipBody = clip?.querySelector("path");
+    const body = avatar?.querySelector("path");
+    expect(clipBody?.getAttribute("d")).toBeTruthy();
+    expect(clipBody?.getAttribute("d")).toBe(body?.getAttribute("d"));
     const clipped = avatar?.querySelector('[clip-path="url(#ask-basil-silhouette)"]');
     expect(clipped).toBeTruthy();
-    expect(clipped?.querySelector('circle[fill="#000"]')).toBeTruthy();
+    expect(clipped?.querySelector('circle[fill="#000"]')).toBeNull();
     expect(clipped?.querySelector("path")).toBeTruthy();
     expect(clipped?.querySelector("[data-basil-eyes]")).toBeTruthy();
   });
 
-  test("leaves the eyes at rest for a coarse pointer", async () => {
+  test("moves the eye group toward a coarse touch pointer", async () => {
     mockMatchMedia({ pointerFine: false, reducedMotion: false });
     const frames = installAnimationFrames();
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
     mockButtonBox(link);
-    await movePointer(220, 128);
+    await movePointer(220, 128, { pointerType: "touch", target: link });
     await act(async () => {
       frames.flush();
     });
-    expect(eyeGroup(link).getAttribute("transform")).toBe("translate(0 0)");
+    const transform = eyeGroup(link).getAttribute("transform") ?? "";
+    expect(transform).not.toBe("translate(0 0)");
+    const moved = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(transform);
+    expect(Number(moved?.[1])).toBeGreaterThan(0);
+    expect(Number(moved?.[2])).toBe(0);
   });
 
   test("leaves the eyes at rest when motion is reduced", async () => {
@@ -207,7 +229,7 @@ describe("AskBasilButton", () => {
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
     mockButtonBox(link);
-    await movePointer(220, 128);
+    await movePointer(220, 128, { pointerType: "touch", target: link });
     await act(async () => {
       frames.flush();
     });
@@ -229,5 +251,30 @@ describe("AskBasilButton", () => {
     const moved = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(transform);
     expect(Number(moved?.[1])).toBeGreaterThan(0);
     expect(Number(moved?.[2])).toBe(0);
+  });
+
+  test("blinks on a coarse pointer when motion is allowed", async () => {
+    mockMatchMedia({ pointerFine: false, reducedMotion: false });
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.useFakeTimers();
+    render(<AskBasilButton />);
+    const link = screen.getByRole("link", { name: "Ask Basil" });
+    expect(blinkGroup(link).getAttribute("transform")).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(blinkGroup(link).getAttribute("transform")).toContain("scale(1 0.08)");
+  });
+
+  test("does not blink when motion is reduced", async () => {
+    mockMatchMedia({ pointerFine: false, reducedMotion: true });
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.useFakeTimers();
+    render(<AskBasilButton />);
+    const link = screen.getByRole("link", { name: "Ask Basil" });
+    await act(async () => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(blinkGroup(link).getAttribute("transform")).toBeNull();
   });
 });
