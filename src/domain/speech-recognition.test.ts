@@ -1,15 +1,25 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   createVoiceSearchSession,
+  isAppleTouchBrowser,
   mapSpeechError,
+  primeAppleSpeechCapture,
   readTranscript,
+  resetSpeechRecognitionActivity,
   speechErrorUserMessage,
   speechRecognitionCtor,
+  speechRecognitionHasStarted,
+  speechRecognitionInFlight,
   voiceSearchSupported,
+  waitForSpeechRecognitionIdle,
   type SpeechRecognitionCtor,
   type SpeechRecognitionLike,
   type SpeechRecognitionResultEventLike,
 } from "@/domain/speech-recognition";
+
+afterEach(() => {
+  resetSpeechRecognitionActivity();
+});
 
 describe("mapSpeechError", () => {
   test("classifies browser error codes", () => {
@@ -108,5 +118,89 @@ describe("createVoiceSearchSession", () => {
     expect(onError).toHaveBeenCalledWith("aborted");
     errorRecognition!.onerror?.({ error: "not-allowed" });
     expect(onError).toHaveBeenCalledWith("denied");
+  });
+
+  test("tracks an in-flight session until recognition ends", async () => {
+    const recognitionRef: { current: SpeechRecognitionLike | null } = { current: null };
+    const Ctor = vi.fn(function Mock(this: SpeechRecognitionLike) {
+      recognitionRef.current = this;
+      this.continuous = false;
+      this.interimResults = false;
+      this.lang = "";
+      this.maxAlternatives = 1;
+      this.onstart = null;
+      this.onend = null;
+      this.onerror = null;
+      this.onresult = null;
+      this.start = vi.fn();
+      this.stop = vi.fn();
+      this.abort = vi.fn();
+    }) as unknown as SpeechRecognitionCtor;
+
+    const session = createVoiceSearchSession({ onTranscript: vi.fn() }, Ctor);
+    session?.start();
+    expect(speechRecognitionInFlight()).toBe(true);
+    expect(speechRecognitionHasStarted()).toBe(true);
+    recognitionRef.current!.onend?.();
+    expect(speechRecognitionInFlight()).toBe(false);
+    await waitForSpeechRecognitionIdle(10);
+  });
+});
+
+describe("apple speech priming", () => {
+  test("detects iPhone browsers", () => {
+    expect(
+      isAppleTouchBrowser({
+        navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)", platform: "iPhone", maxTouchPoints: 5 },
+      } as unknown as Window),
+    ).toBe(true);
+    expect(
+      isAppleTouchBrowser({
+        navigator: { userAgent: "Mozilla/5.0", platform: "Linux x86_64", maxTouchPoints: 0 },
+      } as unknown as Window),
+    ).toBe(false);
+  });
+
+  test("speaks a short prompt before a later Apple listen", async () => {
+    const recognitionRef: { current: SpeechRecognitionLike | null } = { current: null };
+    const Ctor = vi.fn(function Mock(this: SpeechRecognitionLike) {
+      recognitionRef.current = this;
+      this.continuous = false;
+      this.interimResults = false;
+      this.lang = "";
+      this.maxAlternatives = 1;
+      this.onstart = null;
+      this.onend = null;
+      this.onerror = null;
+      this.onresult = null;
+      this.start = vi.fn();
+      this.stop = vi.fn();
+      this.abort = vi.fn();
+    }) as unknown as SpeechRecognitionCtor;
+    createVoiceSearchSession({ onTranscript: vi.fn() }, Ctor)?.start();
+
+    const spoken: string[] = [];
+    const win = {
+      navigator: { userAgent: "iPhone", platform: "iPhone", maxTouchPoints: 5 },
+      SpeechSynthesisUtterance: class {
+        text: string;
+        lang = "";
+        onend: ((event: Event) => void) | null = null;
+        onerror: ((event: Event) => void) | null = null;
+        constructor(text: string) {
+          this.text = text;
+        }
+      },
+      speechSynthesis: {
+        cancel() {},
+        speak(utterance: { text: string; onend: ((event: Event) => void) | null }) {
+          spoken.push(utterance.text);
+          utterance.onend?.(new Event("end"));
+        },
+      },
+    } as unknown as Window;
+
+    await primeAppleSpeechCapture(win);
+    expect(spoken).toEqual(["Listening"]);
   });
 });

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 import { PhotoViewer } from "@/components/photo-viewer";
 import { useVoiceSearch } from "@/components/use-voice-search";
+import { resetSpeechRecognitionActivity } from "@/domain/speech-recognition";
 import { resetVoiceSearchRegistry } from "@/domain/voice-search-registry";
 
 const scan = vi.hoisted(() => vi.fn());
@@ -37,11 +38,13 @@ beforeEach(() => {
   scan.mockReset();
   scan.mockReturnValue({ stop: vi.fn() });
   resetVoiceSearchRegistry();
+  resetSpeechRecognitionActivity();
 });
 
 afterEach(() => {
   cleanup();
   resetVoiceSearchRegistry();
+  resetSpeechRecognitionActivity();
 });
 
 describe("PhotoViewer", () => {

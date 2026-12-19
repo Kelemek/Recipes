@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { VoiceSearchField } from "@/components/voice-search-field";
+import { resetSpeechRecognitionActivity } from "@/domain/speech-recognition";
 import { resetVoiceSearchRegistry } from "@/domain/voice-search-registry";
 
 type ResultEvent = {
@@ -59,11 +60,13 @@ beforeEach(() => {
   HeldEndRecognition.instances = [];
   Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: HeldEndRecognition });
   resetVoiceSearchRegistry();
+  resetSpeechRecognitionActivity();
 });
 
 afterEach(() => {
   cleanup();
   resetVoiceSearchRegistry();
+  resetSpeechRecognitionActivity();
 });
 
 describe("VoiceSearchField mic button", () => {
