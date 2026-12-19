@@ -278,7 +278,7 @@ describe("planSearch", () => {
     });
     expect(smoresSoup.kind).toBe("search");
     if (smoresSoup.kind !== "search") return;
-    expect(smoresSoup.websearch).toBe("smores soup or smores s'oup or s'mores soup or s'mores s'oup");
+    expect(smoresSoup.websearch).toBe("smores soup or s'mores soup or smores s'oup");
 
     const onlyAnd = planSearch({
       query: "and",
