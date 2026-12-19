@@ -27,7 +27,6 @@ const blank = {
 
 describe("SearchForm URL sync", () => {
   test("clears the draft when the URL filters go home", async () => {
-    const user = userEvent.setup();
     const { rerender } = render(
       <SearchForm
         filters={{ ...blank, query: "chicken" }}
@@ -38,8 +37,6 @@ describe("SearchForm URL sync", () => {
     );
     const input = screen.getByLabelText("Search recipes");
     expect(input).toHaveProperty("value", "chicken");
-    await user.clear(input);
-    await user.type(input, "soup");
     rerender(
       <SearchForm
         filters={blank}
@@ -49,5 +46,29 @@ describe("SearchForm URL sync", () => {
       />,
     );
     expect(screen.getByLabelText("Search recipes")).toHaveProperty("value", "");
+  });
+
+  test("keeps a newer draft when an older search response arrives", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <SearchForm
+        filters={blank}
+        action="/"
+        idPrefix="recipes"
+        choices={{ cuisines: [], mainIngredients: [] }}
+      />,
+    );
+    const input = screen.getByLabelText("Search recipes");
+    await user.type(input, "soup");
+    expect(screen.getByLabelText("Search recipes")).toHaveProperty("value", "soup");
+    rerender(
+      <SearchForm
+        filters={{ ...blank, query: "so" }}
+        action="/"
+        idPrefix="recipes"
+        choices={{ cuisines: [], mainIngredients: [] }}
+      />,
+    );
+    expect(screen.getByLabelText("Search recipes")).toHaveProperty("value", "soup");
   });
 });

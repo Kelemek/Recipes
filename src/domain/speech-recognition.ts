@@ -1,4 +1,4 @@
-export type SpeechRecognitionErrorKind = "denied" | "no-speech" | "network" | "aborted" | "other";
+export type SpeechRecognitionErrorKind = "denied" | "no-speech" | "network" | "aborted" | "capture" | "other";
 
 export type SpeechRecognitionAlternativeLike = { transcript: string };
 
@@ -44,10 +44,13 @@ export const speechErrorMessage: Record<SpeechRecognitionErrorKind, string> = {
   "no-speech": "No speech heard. Try again.",
   network: "Voice input needs a network connection.",
   aborted: "Voice input stopped. Try again, or use the keyboard microphone.",
+  capture: "The microphone is unavailable. Close other apps using it, then try again.",
   other: "Voice input did not work. Try again.",
 };
 
+export const VOICE_START_TIMEOUT_MS = 20000;
 export const VOICE_LISTEN_TIMEOUT_MS = 8000;
+export const VOICE_START_RETRY_MS = 250;
 export const VOICE_LISTEN_TIMEOUT_MESSAGE =
   "Listening timed out. Try again, or use the keyboard microphone.";
 
@@ -62,6 +65,8 @@ export function mapSpeechError(error: string): SpeechRecognitionErrorKind {
       return "network";
     case "aborted":
       return "aborted";
+    case "audio-capture":
+      return "capture";
     default:
       return "other";
   }
