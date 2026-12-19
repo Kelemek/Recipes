@@ -89,8 +89,11 @@ function clearRetry(): void {
   retryId = null;
 }
 
-function haltRecognition(active: VoiceSession | null): void {
+function haltRecognition(active: VoiceSession | null, force = false): void {
   if (!active) return;
+  // iOS can keep later sessions silent after stop() or abort(). Let Apple
+  // recognition end on its own unless a hung listen has to be released.
+  if (isAppleTouchBrowser() && !force) return;
   try {
     if (isAppleTouchBrowser()) active.stop();
     else active.abort();
@@ -121,19 +124,19 @@ function armTimer(activeGeneration: number, delay: number): void {
     if (generation !== activeGeneration || activeId === null) return;
     const id = activeId;
     commitPending(clients.get(id));
-    abandonActive();
+    abandonActive(true);
     setView(id, { listening: false, status: VOICE_LISTEN_TIMEOUT_MESSAGE, preview: null });
   }, delay);
 }
 
-function abandonActive(): void {
+function abandonActive(forceHalt = false): void {
   intentionalStop = true;
   generation += 1;
   clearTimer();
   clearRetry();
   const previous = session;
   session = null;
-  haltRecognition(previous);
+  haltRecognition(previous, forceHalt);
   pendingTranscript = null;
   if (activeId !== null) setView(activeId, idleView);
 }
@@ -394,6 +397,12 @@ export function stopVoiceSearch(id: symbol): void {
   clearRetry();
   commitPending(clients.get(id));
   setView(id, idleView);
+  if (isAppleTouchBrowser()) {
+    // Detach without stop() so later iPhone listens can still capture audio.
+    generation += 1;
+    session = null;
+    return;
+  }
   try {
     session?.stop();
   } catch {

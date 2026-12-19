@@ -392,7 +392,7 @@ describe("useVoiceSearch", () => {
     );
   });
 
-  test("starts later iPhone listens without speaking a prompt", async () => {
+  test("starts later iPhone listens after a short spoken wake", async () => {
     const user = userEvent.setup();
     const spoken: { text: string; volume: number }[] = [];
     Object.defineProperty(window.navigator, "userAgent", {
@@ -435,11 +435,47 @@ describe("useVoiceSearch", () => {
 
     await user.click(screen.getByRole("button", { name: "Mic" }));
     await waitFor(() => expect(screen.getByText("listening")).toBeTruthy());
-    expect(spoken).toEqual([{ text: " ", volume: 0 }]);
+    expect(spoken).toEqual([{ text: "OK", volume: 1 }]);
     expect(FakeRecognition.instances.length).toBeGreaterThan(1);
     act(() => {
       FakeRecognition.instances.at(-1)?.hear("stew", true);
     });
     expect(screen.getByLabelText("Voice field")).toHaveProperty("value", "stew");
+  });
+
+  test("lets an iPhone listen end without cutting the recognition session", async () => {
+    const user = userEvent.setup();
+    const stopped: FakeRecognition[] = [];
+    class TrackingRecognition extends FakeRecognition {
+      stop() {
+        stopped.push(this);
+        super.stop();
+      }
+
+      abort() {
+        stopped.push(this);
+        super.abort();
+      }
+    }
+    Object.defineProperty(window.navigator, "userAgent", {
+      configurable: true,
+      get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)",
+    });
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: TrackingRecognition,
+    });
+    render(<VoiceProbe value="" onChange={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("idle")).toBeTruthy();
+    expect(stopped).toEqual([]);
+    act(() => {
+      FakeRecognition.instances[0]?.hear("late", true);
+      FakeRecognition.instances[0]?.finish();
+    });
+    expect(screen.getByLabelText("Voice field")).toHaveProperty("value", "");
+    expect(screen.getByText("idle")).toBeTruthy();
   });
 });
