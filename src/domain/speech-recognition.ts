@@ -224,6 +224,10 @@ export function createVoiceSearchSession(
   recognition.onend = () => {
     finish();
     callbacks.onEnd?.();
+    recognition.onstart = null;
+    recognition.onend = null;
+    recognition.onerror = null;
+    recognition.onresult = null;
   };
   recognition.onerror = (event) => {
     callbacks.onError?.(mapSpeechError(event.error));
