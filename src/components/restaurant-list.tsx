@@ -143,28 +143,34 @@ export function RestaurantList({
       </div>
 
       <div className="grid gap-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="min-w-0 flex-1">
-            <label htmlFor="restaurant-search">Search</label>
-            <VoiceInputField
-              id="restaurant-search"
-              type="search"
-              value={query}
-              placeholder="Type a restaurant or item (e.g. Culver's, cheesesteak)..."
-              onChange={setQuery}
-            />
-          </div>
-          <FilterToggle
-            open={filtersOpen}
-            count={filterCount}
-            controls="restaurant-filters"
-            onClick={() => setFiltersOpen((current) => !current)}
+        <div>
+          <label htmlFor="restaurant-search">Search</label>
+          <VoiceInputField
+            id="restaurant-search"
+            type="search"
+            value={query}
+            placeholder="Type a restaurant or item (e.g. Culver's, cheesesteak)..."
+            onChange={setQuery}
+            toolbar={
+              <>
+                <FilterToggle
+                  open={filtersOpen}
+                  count={filterCount}
+                  controls="restaurant-filters"
+                  onClick={() => setFiltersOpen((current) => !current)}
+                />
+                {query !== "" ? (
+                  <button
+                    type="button"
+                    className={`${quietButton} inline-flex h-11 items-center justify-center`}
+                    onClick={() => setQuery("")}
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </>
+            }
           />
-          {query !== "" ? (
-            <button type="button" className={quietButton} onClick={() => setQuery("")}>
-              Clear
-            </button>
-          ) : null}
         </div>
 
         <div id="restaurant-filters" className={filtersOpen ? "grid gap-3 sm:grid-cols-2" : "hidden"}>

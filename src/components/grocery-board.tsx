@@ -311,13 +311,13 @@ export function GroceryBoard({
   return (
     <div className="grid gap-6">
       <form
-        className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]"
+        className="grid gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           add();
         }}
       >
-        <div className="sm:col-start-1 sm:row-start-1">
+        <div>
           <label htmlFor="grocery-name">Item</label>
           <VoiceInputField
             inputRef={nameInput}
@@ -335,7 +335,7 @@ export function GroceryBoard({
             trailing={
               <button
                 type="button"
-                className={`${quiet} inline-flex shrink-0 items-center whitespace-nowrap`}
+                className={`${quiet} inline-flex h-11 shrink-0 items-center whitespace-nowrap`}
                 disabled={pendingAdd || scan !== "idle"}
                 aria-label={scanButtonLabel(scan)}
                 aria-expanded={scannerOpen}
@@ -345,6 +345,11 @@ export function GroceryBoard({
                 }}
               >
                 {scanButtonText(scan)}
+              </button>
+            }
+            toolbar={
+              <button type="submit" className={`${primary} h-11`} disabled={fieldLocked}>
+                {pendingAdd ? "Adding" : "Add"}
               </button>
             }
           />
@@ -359,7 +364,7 @@ export function GroceryBoard({
             id="barcode-scanner"
             role="region"
             aria-label="Barcode scanner"
-            className={`${scanSlot} grid gap-2 rounded-md border border-ink/15 bg-card p-3`}
+            className="grid gap-2 rounded-md border border-ink/15 bg-card p-3"
           >
             <p className="text-sm">
               {scan === "lookup"
@@ -384,9 +389,6 @@ export function GroceryBoard({
             </div>
           </div>
         ) : null}
-        <button type="submit" className={`${primary} sm:col-start-2 sm:row-start-1 sm:self-end`} disabled={fieldLocked}>
-          {pendingAdd ? "Adding" : "Add"}
-        </button>
       </form>
 
       {message ? <p role="status">{message}</p> : null}
@@ -570,8 +572,6 @@ export function GroceryBoard({
     </div>
   );
 }
-
-const scanSlot = "sm:col-span-2 sm:col-start-1 sm:row-start-2";
 
 function applyGroceryChange(items: GroceryItem[], change: GroceryOptimistic): GroceryItem[] {
   switch (change.type) {
