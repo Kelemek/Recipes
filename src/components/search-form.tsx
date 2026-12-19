@@ -13,6 +13,7 @@ import {
 } from "@/domain/search";
 import { readStoredPageSize } from "@/components/page-size-storage";
 import { FilterToggle } from "@/components/filter-toggle";
+import { VoiceInputField } from "@/components/voice-input-field";
 
 const TYPE_DELAY_MS = 200;
 
@@ -135,12 +136,12 @@ export function SearchForm({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <label htmlFor={`${idPrefix}-q`}>Search recipes</label>
-          <input
+          <VoiceInputField
             id={`${idPrefix}-q`}
             name="q"
             type="search"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={setQuery}
           />
         </div>
         <FilterToggle

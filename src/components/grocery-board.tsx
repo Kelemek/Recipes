@@ -29,6 +29,8 @@ import {
   renameGroceryItem,
   unholdGroceryItem,
 } from "@/server/actions";
+import { VoiceInputField } from "@/components/voice-input-field";
+import { cancelVoiceSession } from "@/components/voice-recorder";
 
 const BarcodeScanner = dynamic(
   () => import("@/components/barcode-scanner").then((mod) => mod.BarcodeScanner),
@@ -145,6 +147,7 @@ export function GroceryBoard({
   }
 
   function add() {
+    void cancelVoiceSession();
     stopScan();
     const cleanedName = name.trim();
     if (cleanedName === "") return;
@@ -216,6 +219,7 @@ export function GroceryBoard({
   }
 
   async function startScan() {
+    void cancelVoiceSession();
     stopScan();
     const ticket = generation.current;
     setScan("starting");
@@ -315,35 +319,35 @@ export function GroceryBoard({
       >
         <div className="sm:col-start-1 sm:row-start-1">
           <label htmlFor="grocery-name">Item</label>
-          <div className="flex min-w-0 items-stretch gap-2">
-            <input
-              ref={nameInput}
-              id="grocery-name"
-              name="name"
-              type="text"
-              list="grocery-name-suggestions"
-              maxLength={GROCERY_NAME_MAX}
-              autoComplete="off"
-              required
-              value={name}
-              disabled={fieldLocked}
-              onChange={(event) => changeName(event.target.value)}
-              className="min-h-11 min-w-0 flex-1"
-            />
-            <button
-              type="button"
-              className={`${quiet} inline-flex shrink-0 items-center whitespace-nowrap`}
-              disabled={pendingAdd || scan !== "idle"}
-              aria-label={scanButtonLabel(scan)}
-              aria-expanded={scannerOpen}
-              aria-controls={scannerOpen ? "barcode-scanner" : undefined}
-              onClick={() => {
-                void startScan();
-              }}
-            >
-              {scanButtonText(scan)}
-            </button>
-          </div>
+          <VoiceInputField
+            inputRef={nameInput}
+            id="grocery-name"
+            name="name"
+            type="text"
+            list="grocery-name-suggestions"
+            maxLength={GROCERY_NAME_MAX}
+            autoComplete="off"
+            required
+            value={name}
+            disabled={fieldLocked}
+            onChange={changeName}
+            micLabel={{ idle: "Dictate item name", active: "Stop recording" }}
+            trailing={
+              <button
+                type="button"
+                className={`${quiet} inline-flex shrink-0 items-center whitespace-nowrap`}
+                disabled={pendingAdd || scan !== "idle"}
+                aria-label={scanButtonLabel(scan)}
+                aria-expanded={scannerOpen}
+                aria-controls={scannerOpen ? "barcode-scanner" : undefined}
+                onClick={() => {
+                  void startScan();
+                }}
+              >
+                {scanButtonText(scan)}
+              </button>
+            }
+          />
           <datalist id="grocery-name-suggestions">
             {suggestions.map((suggestion) => (
               <option key={suggestion.name} value={suggestion.name} />
