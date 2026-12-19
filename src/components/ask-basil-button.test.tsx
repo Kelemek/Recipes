@@ -113,15 +113,26 @@ afterEach(() => {
 
 describe("clampEyeOffset", () => {
   test("returns the origin when the pointer is on the button center", () => {
-    expect(clampEyeOffset(0, 0, 14)).toEqual({ x: 0, y: 0 });
+    expect(clampEyeOffset(0, 0)).toEqual({ x: 0, y: 0 });
   });
 
   test("passes a short vector through unchanged", () => {
-    expect(clampEyeOffset(3, 4, 14)).toEqual({ x: 3, y: 4 });
+    expect(clampEyeOffset(3, 4)).toEqual({ x: 3, y: 4 });
   });
 
-  test("clamps a far vector to the max travel", () => {
-    expect(clampEyeOffset(30, 40, 10)).toEqual({ x: 6, y: 8 });
+  test("clamps a far right or down vector to the shorter travel", () => {
+    expect(clampEyeOffset(100, 0)).toEqual({ x: 28, y: 0 });
+    expect(clampEyeOffset(0, 100)).toEqual({ x: 0, y: 28 });
+  });
+
+  test("lets the eyes travel farther left and up than right and down", () => {
+    expect(clampEyeOffset(-100, 0)).toEqual({ x: -72, y: 0 });
+    expect(clampEyeOffset(0, -100)).toEqual({ x: 0, y: -60 });
+    const upLeft = clampEyeOffset(-100, -100);
+    expect(upLeft.x).toBeLessThan(-28);
+    expect(upLeft.y).toBeLessThan(-28);
+    expect(upLeft.x).toBeGreaterThanOrEqual(-72);
+    expect(upLeft.y).toBeGreaterThanOrEqual(-60);
   });
 });
 
@@ -221,6 +232,49 @@ describe("AskBasilButton", () => {
     const moved = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(transform);
     expect(Number(moved?.[1])).toBeGreaterThan(0);
     expect(Number(moved?.[2])).toBe(0);
+  });
+
+  test("looks farther left and up than right and down", async () => {
+    mockMatchMedia({ reducedMotion: false });
+    const frames = installAnimationFrames();
+    render(<AskBasilButton />);
+    const link = screen.getByRole("link", { name: "Ask Basil" });
+    mockButtonBox(link);
+
+    await movePointer(220, 128);
+    await act(async () => {
+      frames.flush();
+    });
+    const right = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(
+      eyeGroup(link).getAttribute("transform") ?? "",
+    );
+
+    await movePointer(36, 128);
+    await act(async () => {
+      frames.flush();
+    });
+    const left = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(
+      eyeGroup(link).getAttribute("transform") ?? "",
+    );
+
+    await movePointer(128, 220);
+    await act(async () => {
+      frames.flush();
+    });
+    const down = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(
+      eyeGroup(link).getAttribute("transform") ?? "",
+    );
+
+    await movePointer(128, 36);
+    await act(async () => {
+      frames.flush();
+    });
+    const up = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(
+      eyeGroup(link).getAttribute("transform") ?? "",
+    );
+
+    expect(Math.abs(Number(left?.[1]))).toBeGreaterThan(Math.abs(Number(right?.[1])));
+    expect(Math.abs(Number(up?.[2]))).toBeGreaterThan(Math.abs(Number(down?.[2])));
   });
 
   test("blinks on a coarse pointer when motion is allowed", async () => {
