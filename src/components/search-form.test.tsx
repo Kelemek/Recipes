@@ -37,6 +37,7 @@ describe("SearchForm URL sync", () => {
     );
     const input = screen.getByLabelText("Search recipes");
     expect(input).toHaveProperty("value", "chicken");
+    expect(screen.queryByRole("button", { name: "Search by voice" })).toBeNull();
     rerender(
       <SearchForm
         filters={blank}

@@ -7,7 +7,6 @@ import { isMealType, planFailure, type MealEntry, type MealType, type PlanResult
 import type { RecipeCard } from "@/domain/recipes";
 import type { SearchFilters } from "@/domain/search";
 import { editEntry, moveEntry, placeNote, placeRecipe, removeEntry, searchRecipes } from "@/server/actions";
-import { VoiceSearchField } from "@/components/voice-search-field";
 
 export function SlotSheet({
   slot,
@@ -140,7 +139,12 @@ function SheetBody({
       {message ? <p role="status">{message}</p> : null}
       <div>
         <label htmlFor="sheet-search">Find a recipe</label>
-        <VoiceSearchField id="sheet-search" type="search" value={query} commitInterim={false} onChange={setQuery} />
+        <input
+          id="sheet-search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
       </div>
       {searching ? <p role="status">Searching recipes.</p> : null}
       {trimmed !== "" && !searching && hits.length === 0 && message === null ? (

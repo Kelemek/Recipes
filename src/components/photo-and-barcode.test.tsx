@@ -6,9 +6,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 import { PhotoViewer } from "@/components/photo-viewer";
-import { useVoiceSearch } from "@/components/use-voice-search";
-import { resetSpeechRecognitionActivity } from "@/domain/speech-recognition";
-import { resetVoiceSearchController } from "@/domain/voice-search-controller";
 
 const scan = vi.hoisted(() => vi.fn());
 
@@ -37,14 +34,10 @@ beforeEach(() => {
   Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { configurable: true, get: () => 640 });
   scan.mockReset();
   scan.mockReturnValue({ stop: vi.fn() });
-  resetVoiceSearchController();
-  resetSpeechRecognitionActivity();
 });
 
 afterEach(() => {
   cleanup();
-  resetVoiceSearchController();
-  resetSpeechRecognitionActivity();
 });
 
 describe("PhotoViewer", () => {
@@ -91,73 +84,5 @@ describe("BarcodeScanner", () => {
       />,
     );
     await waitFor(() => expect(onFailed).toHaveBeenCalled());
-  });
-});
-
-function VoiceProbe({ disabled = false }: { disabled?: boolean }) {
-  const voice = useVoiceSearch({
-    value: "soup",
-    onChange: () => undefined,
-    disabled,
-    transcriptMode: "append",
-    commitInterim: false,
-  });
-  return (
-    <div>
-      <p>{voice.supported ? "supported" : "unsupported"}</p>
-      <p>{voice.listening ? "listening" : "idle"}</p>
-      <p>{voice.status ?? "no-status"}</p>
-      <p>{voice.preview ?? "no-preview"}</p>
-      <button type="button" onClick={voice.toggleListening}>
-        Mic
-      </button>
-      <button type="button" onClick={voice.stopSession}>
-        Stop
-      </button>
-      <input aria-label="Voice field" {...voice.inputProps} />
-    </div>
-  );
-}
-
-describe("useVoiceSearch", () => {
-  test("stays unsupported without a speech constructor and starts a session when one exists", async () => {
-    const user = userEvent.setup();
-    render(<VoiceProbe />);
-    expect(screen.getByText("unsupported")).toBeTruthy();
-    cleanup();
-
-    class FakeRecognition {
-      continuous = false;
-      interimResults = false;
-      lang = "";
-      maxAlternatives = 1;
-      onstart: (() => void) | null = null;
-      onend: (() => void) | null = null;
-      onerror: ((event: { error: string }) => void) | null = null;
-      onresult: ((event: { resultIndex: number; results: { length: number; 0: { isFinal: boolean; length: number; 0: { transcript: string } } } }) => void) | null =
-        null;
-      start() {
-        this.onstart?.();
-        this.onresult?.({
-          resultIndex: 0,
-          results: { length: 1, 0: { isFinal: false, length: 1, 0: { transcript: "stew" } } },
-        });
-      }
-      stop() {
-        this.onend?.();
-      }
-      abort() {
-        this.onend?.();
-      }
-    }
-    Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: FakeRecognition });
-    render(<VoiceProbe />);
-    expect(screen.getByText("supported")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Mic" }));
-    expect(await screen.findByText("listening")).toBeTruthy();
-    expect(screen.getByText("Listening…")).toBeTruthy();
-    expect(screen.getByText("soup stew")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Stop" }));
-    expect(screen.getByText("idle")).toBeTruthy();
   });
 });

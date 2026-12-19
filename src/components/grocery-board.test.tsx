@@ -39,6 +39,8 @@ describe("GroceryBoard markup", () => {
     expect(html).not.toContain("012345678905");
     expect(html).toContain('aria-label="Scan a barcode"');
     expect(html).toContain(">Scan<");
+    expect(html).not.toContain("Dictate item name");
+    expect(html).not.toContain("Search by voice");
     expect(html).not.toContain("USDA");
     expect(html).not.toContain("usda");
     expect(html).not.toContain("Search");

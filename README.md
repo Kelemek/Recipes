@@ -10,7 +10,7 @@ Recipe photos are served from this app at `/photos/...`. The photo route fetches
 
 ## Recipes
 
-`/` searches titles, ingredients, course, cuisine, and main ingredient. Pagination keeps the page size in this browser. Filters hide mushroom recipes unless you choose Include mushrooms. Voice input fills the search box after a final transcript. The meal plan tray uses the same filters, including a filter with an empty search box, and stops at 48 cards.
+`/` searches titles, ingredients, course, cuisine, and main ingredient. Pagination keeps the page size in this browser. Filters hide mushroom recipes unless you choose Include mushrooms. The meal plan tray uses the same filters, including a filter with an empty search box, and stops at 48 cards.
 
 ## Meal plan
 

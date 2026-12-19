@@ -24,7 +24,6 @@ import {
 } from "@/components/restaurant-form";
 import { FilterToggle } from "@/components/filter-toggle";
 import { RestaurantMenuLink } from "@/components/restaurant-menu-link";
-import { VoiceSearchField } from "@/components/voice-search-field";
 
 export function RestaurantList({
   restaurants,
@@ -146,12 +145,12 @@ export function RestaurantList({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="min-w-0 flex-1">
             <label htmlFor="restaurant-search">Search</label>
-            <VoiceSearchField
+            <input
               id="restaurant-search"
               type="search"
               value={query}
               placeholder="Type a restaurant or item (e.g. Culver's, cheesesteak)..."
-              onChange={setQuery}
+              onChange={(event) => setQuery(event.target.value)}
             />
           </div>
           <FilterToggle
