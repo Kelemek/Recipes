@@ -1,0 +1,177 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { useVoiceSearch } from "@/components/use-voice-search";
+import { VOICE_LISTEN_TIMEOUT_MS } from "@/domain/speech-recognition";
+import { resetVoiceSearchRegistry } from "@/domain/voice-search-registry";
+
+type ResultEvent = {
+  resultIndex: number;
+  results: { length: number; 0: { isFinal: boolean; length: number; 0: { transcript: string } } };
+};
+
+class FakeRecognition {
+  static instances: FakeRecognition[] = [];
+  continuous = false;
+  interimResults = false;
+  lang = "";
+  maxAlternatives = 1;
+  onstart: (() => void) | null = null;
+  onend: (() => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  onresult: ((event: ResultEvent) => void) | null = null;
+  started = false;
+
+  constructor() {
+    FakeRecognition.instances.push(this);
+  }
+
+  start() {
+    this.started = true;
+    this.onstart?.();
+  }
+
+  stop() {
+    this.finish();
+  }
+
+  abort() {
+    this.finish("aborted");
+  }
+
+  finish(error?: string) {
+    if (error) this.onerror?.({ error });
+    this.onend?.();
+  }
+
+  hear(transcript: string, isFinal: boolean) {
+    this.onresult?.({
+      resultIndex: 0,
+      results: { length: 1, 0: { isFinal, length: 1, 0: { transcript } } },
+    });
+  }
+}
+
+class HeldEndRecognition extends FakeRecognition {
+  abort() {
+    this.onerror?.({ error: "aborted" });
+  }
+
+  stop() {
+    // End stays held until the test releases it.
+  }
+}
+
+function VoiceProbe({
+  value: initialValue,
+  onChange,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const [value, setValue] = useState(initialValue);
+  const voice = useVoiceSearch({
+    value,
+    onChange: (next) => {
+      setValue(next);
+      onChange(next);
+    },
+  });
+  return (
+    <div>
+      <p>{voice.listening ? "listening" : "idle"}</p>
+      <p>{voice.status ?? "no-status"}</p>
+      <button type="button" onClick={voice.toggleListening}>
+        Mic
+      </button>
+      <input aria-label="Voice field" {...voice.inputProps} />
+    </div>
+  );
+}
+
+beforeEach(() => {
+  FakeRecognition.instances = [];
+  Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: FakeRecognition });
+  resetVoiceSearchRegistry();
+});
+
+afterEach(() => {
+  cleanup();
+  resetVoiceSearchRegistry();
+  vi.useRealTimers();
+});
+
+describe("useVoiceSearch", () => {
+  test("keeps the next listen alive when the previous session ends late", async () => {
+    const user = userEvent.setup();
+    const changes: string[] = [];
+    Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: HeldEndRecognition });
+    render(<VoiceProbe value="" onChange={(next) => changes.push(next)} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+    const first = FakeRecognition.instances[0];
+    act(() => {
+      first?.hear("soup", true);
+    });
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("idle")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+    act(() => {
+      first?.finish();
+    });
+
+    expect(screen.getByText("listening")).toBeTruthy();
+    act(() => {
+      FakeRecognition.instances.at(-1)?.hear("stew", true);
+    });
+    expect(changes).toContain("stew");
+    expect(screen.getByText("listening")).toBeTruthy();
+  });
+
+  test("keeps typed text when a stopped session still delivers a late transcript", async () => {
+    const user = userEvent.setup();
+    const changes: string[] = [];
+    Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: HeldEndRecognition });
+    render(<VoiceProbe value="" onChange={(next) => changes.push(next)} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    await user.type(screen.getByLabelText("Voice field"), "oats");
+    act(() => {
+      FakeRecognition.instances[0]?.hear("soup", true);
+      FakeRecognition.instances[0]?.finish();
+    });
+
+    expect(changes.at(-1)).toBe("oats");
+    expect(changes).not.toContain("soup");
+  });
+
+  test("stops a listen that never starts talking", async () => {
+    vi.useFakeTimers();
+    class SilentRecognition extends FakeRecognition {
+      start() {
+        this.started = true;
+      }
+    }
+    Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: SilentRecognition });
+    render(<VoiceProbe value="" onChange={() => undefined} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(VOICE_LISTEN_TIMEOUT_MS);
+    });
+    expect(screen.getByText("idle")).toBeTruthy();
+    expect(screen.getByText(/timed out/i)).toBeTruthy();
+    vi.useRealTimers();
+  });
+});
