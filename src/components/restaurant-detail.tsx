@@ -77,7 +77,6 @@ export function RestaurantDetail({
         return;
       }
       setEditor(null);
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save the restaurant.");
     } finally {
@@ -116,7 +115,6 @@ export function RestaurantDetail({
         return;
       }
       setConfirmOrder(false);
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not record the order.");
     } finally {

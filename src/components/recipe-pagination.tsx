@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { listHref, PAGE_SIZES, parsePageSize, type PageWindow } from "@/domain/pagination";
@@ -25,6 +25,7 @@ export function RecipePagination({
   sizeInUrl: boolean;
 }) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [chosen, setChosen] = useState(list.size);
   const [sizeFromServer, setSizeFromServer] = useState(list.size);
   if (list.size !== sizeFromServer) {
@@ -65,6 +66,7 @@ export function RecipePagination({
           id={id}
           className="w-24 shrink-0"
           value={String(chosen)}
+          disabled={isPending}
           onChange={(event) => chooseSize(event.target.value)}
         >
           {PAGE_SIZES.map((option) => (
@@ -73,6 +75,11 @@ export function RecipePagination({
             </option>
           ))}
         </select>
+        {isPending ? (
+          <p role="status" className="text-sm">
+            Loading recipes.
+          </p>
+        ) : null}
       </div>
     </nav>
   );

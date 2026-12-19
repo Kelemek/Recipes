@@ -170,7 +170,7 @@ describe("plan board and meal form", () => {
     render(<AddToPlanForm recipeId={RECIPE_ID} />);
     await user.click(screen.getByRole("button", { name: "Add to the plan" }));
     expect(await screen.findByRole("status")).toHaveProperty("textContent", "Added to the plan.");
-    expect(router.refresh).toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
     cleanup();
     actions.addRecipeToPlan.mockResolvedValueOnce({ ok: false, reason: "missing" });
     render(<AddToPlanForm recipeId={RECIPE_ID} />);
@@ -186,7 +186,8 @@ describe("plan board and meal form", () => {
     actions.removeEntry.mockResolvedValueOnce({ ok: true, change: { kind: "remove", id: MEAL_ID } });
     render(<RemoveMealButton id={MEAL_ID} title="Soup" />);
     await user.click(screen.getByRole("button", { name: "Remove Soup from the plan" }));
-    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    await waitFor(() => expect(actions.removeEntry).toHaveBeenCalledWith({ id: MEAL_ID }));
+    expect(router.refresh).not.toHaveBeenCalled();
     cleanup();
     actions.removeEntry.mockResolvedValueOnce({ ok: false, reason: "missing" });
     render(<RemoveMealButton id={MEAL_ID} title="Soup" />);

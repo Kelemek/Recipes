@@ -54,4 +54,14 @@ describe("review migrations", () => {
     expect(text).toMatch(/function public\.list_recipe_filter_options/);
     expect(text).toMatch(/is_kitchen_member/);
   });
+
+  test("evaluates kitchen membership once per select statement", () => {
+    const text = sql("20261219070000_rls_initplan_kitchen_member.sql");
+    expect(text).toMatch(/using \(\(select public\.is_kitchen_member\(\)\)\)/);
+    expect(text).toMatch(/notify pgrst, 'reload schema'/);
+    expect(text).not.toMatch(/using \(public\.is_kitchen_member\(\)\)/);
+    expect(text).not.toMatch(/resume/i);
+    expect(text).not.toMatch(/portfolio/i);
+    expect(text).not.toMatch(/@/);
+  });
 });

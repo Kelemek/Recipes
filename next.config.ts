@@ -19,12 +19,16 @@ const nextConfig: NextConfig = {
     },
   },
   async rewrites() {
-    return [
-      {
-        source: "/photos/:path*",
-        destination: photoDestination(),
-      },
-    ];
+    return {
+      beforeFiles: [],
+      afterFiles: [],
+      fallback: [
+        {
+          source: "/photos/:path*",
+          destination: photoDestination(),
+        },
+      ],
+    };
   },
 };
 

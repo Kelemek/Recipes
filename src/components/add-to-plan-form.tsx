@@ -1,20 +1,15 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useActionState, useState } from "react";
 import { planFailure, type PlanResult } from "@/domain/meals";
 import { useLocalToday } from "@/components/use-local-today";
 import { addRecipeToPlan } from "@/server/actions";
 
 export function AddToPlanForm({ recipeId }: { recipeId: string }) {
-  const router = useRouter();
   const today = useLocalToday();
   const [chosen, setChosen] = useState<string | null>(null);
   const date = chosen ?? today ?? "";
   const [state, submit, pending] = useActionState(addRecipeToPlan, null);
-  useEffect(() => {
-    if (state?.ok) router.refresh();
-  }, [state, router]);
 
   return (
     <form action={submit} className="grid min-w-0 gap-3 sm:grid-cols-2">

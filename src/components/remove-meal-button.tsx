@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { planFailure } from "@/domain/meals";
 import { removeEntry } from "@/server/actions";
 
 export function RemoveMealButton({ id, title, className }: { id: string; title: string; className?: string }) {
-  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -19,7 +17,6 @@ export function RemoveMealButton({ id, title, className }: { id: string; title: 
         setMessage(planFailure(outcome.reason));
         return;
       }
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not remove that meal.");
     } finally {

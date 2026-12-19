@@ -135,6 +135,9 @@ describe("restaurant flows", () => {
     expect(screen.getByText("2 of 2 places")).toBeTruthy();
     await user.type(screen.getByLabelText("Search"), "noodle");
     expect(screen.getByText("1 of 2 places")).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(String(router.replace.mock.calls.at(-1)?.[0])).toContain("q=noodle");
     await user.click(screen.getByRole("button", { name: "Clear" }));
     await user.click(screen.getByRole("button", { name: "Filters" }));
     await user.selectOptions(screen.getByLabelText("Cuisine"), "Thai");

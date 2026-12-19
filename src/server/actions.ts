@@ -23,7 +23,7 @@ import { isUuid, type RecipeCard } from "@/domain/recipes";
 import type { SearchFilters } from "@/domain/search";
 import { isCompleteOtp, normalizeLoginEmail } from "@/domain/otp";
 import { getOpenGroceryList, listGroceryItems, searchRecipeCards } from "@/server/queries";
-import { currentRequester, currentUserId } from "@/server/session";
+import { currentUserId } from "@/server/session";
 import { createClient } from "@/server/supabase";
 import { kitchenWriteFailure, KITCHEN_WRITE_ERROR, logKitchenError } from "@/server/kitchen-error";
 
@@ -158,7 +158,6 @@ export async function verifyLoginCode(
 }
 
 export async function addGroceryItem(name: string, upc?: string | null): Promise<GroceryAck> {
-  if ((await currentRequester()) === null) return { ok: false, reason: "missing" };
   const cleaned = cleanGroceryName(name);
   if (!cleaned.ok) return cleaned;
   let cleanedUpc: string | null = null;
@@ -182,7 +181,6 @@ export async function unholdGroceryItem(id: string): Promise<GroceryAck> {
 }
 
 export async function renameGroceryItem(id: string, name: string): Promise<GroceryAck> {
-  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   if (!isUuid(id)) return { ok: false, reason: "missing" };
   const cleaned = cleanGroceryName(name);
   if (!cleaned.ok) return cleaned;
@@ -190,7 +188,6 @@ export async function renameGroceryItem(id: string, name: string): Promise<Groce
 }
 
 export async function deleteGroceryItem(id: string): Promise<GroceryAck> {
-  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   if (!isUuid(id)) return { ok: false, reason: "missing" };
   return groceryCall("delete_grocery_item", { p_id: id });
 }
@@ -299,7 +296,6 @@ export async function deleteRestaurant(id: string): Promise<RestaurantAck> {
 }
 
 async function setGroceryItemHeld(id: string, held: boolean): Promise<GroceryAck> {
-  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
   if (!isUuid(id)) return { ok: false, reason: "missing" };
   return groceryCall("set_grocery_item_held", { p_id: id, p_held: held });
 }
