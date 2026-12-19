@@ -165,6 +165,29 @@ describe("AskBasilButton", () => {
     expect(link.querySelector("img")).toBeNull();
   });
 
+  test("clips the named link to Basil's silhouette without a circular frame", () => {
+    mockMatchMedia({ pointerFine: false, reducedMotion: false });
+    render(<AskBasilButton />);
+    const link = screen.getByRole("link", { name: "Ask Basil" });
+    const classes = link.className.split(/\s+/);
+    expect(classes).not.toContain("rounded-full");
+    expect(classes).not.toContain("border");
+    expect(classes).not.toContain("bg-card");
+    const avatar = link.querySelector("svg");
+    expect(avatar).toBeTruthy();
+    const clip = avatar?.querySelector("clipPath#ask-basil-silhouette");
+    expect(clip).toBeTruthy();
+    const disc = clip?.querySelector("circle");
+    expect(disc?.getAttribute("cx")).toBe("256");
+    expect(disc?.getAttribute("cy")).toBe("256");
+    expect(disc?.getAttribute("r")).toBe("256");
+    const clipped = avatar?.querySelector('[clip-path="url(#ask-basil-silhouette)"]');
+    expect(clipped).toBeTruthy();
+    expect(clipped?.querySelector('circle[fill="#000"]')).toBeTruthy();
+    expect(clipped?.querySelector("path")).toBeTruthy();
+    expect(clipped?.querySelector("[data-basil-eyes]")).toBeTruthy();
+  });
+
   test("leaves the eyes at rest for a coarse pointer", async () => {
     mockMatchMedia({ pointerFine: false, reducedMotion: false });
     const frames = installAnimationFrames();

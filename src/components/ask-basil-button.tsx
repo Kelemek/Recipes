@@ -188,18 +188,25 @@ export function AskBasilButton() {
       rel="noopener noreferrer"
       aria-label={ASK_BASIL_LABEL}
       title={ASK_BASIL_LABEL}
-      className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex h-14 w-14 overflow-hidden rounded-full border border-ink/15 bg-card shadow-md hover:border-tomato/40 hover:bg-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato active:scale-95 active:bg-paper md:right-6 md:bottom-6"
+      className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex h-14 w-14 hover:scale-105 hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato active:scale-95 md:right-6 md:bottom-6"
     >
-      <svg viewBox="0 0 512 512" aria-hidden className="h-full w-full">
-        <circle cx="256" cy="256" r="256" fill="#000" />
-        <path d={BASIL_BODY} fill={BASIL_TEAL} />
-        <g data-basil-eyes="" transform={`translate(${shownOffset.x} ${shownOffset.y})`}>
-          <g
-            transform={blinkTransform}
-            style={{ transition: follow ? `transform ${BLINK_MS}ms ease-in-out` : undefined }}
-          >
-            <EyePillShape {...LEFT_EYE} />
-            <EyePillShape {...RIGHT_EYE} />
+      <svg viewBox="0 0 512 512" aria-hidden className="h-full w-full overflow-visible drop-shadow-md">
+        <defs>
+          <clipPath id="ask-basil-silhouette">
+            <circle cx="256" cy="256" r="256" />
+          </clipPath>
+        </defs>
+        <g clipPath="url(#ask-basil-silhouette)">
+          <circle cx="256" cy="256" r="256" fill="#000" />
+          <path d={BASIL_BODY} fill={BASIL_TEAL} />
+          <g data-basil-eyes="" transform={`translate(${shownOffset.x} ${shownOffset.y})`}>
+            <g
+              transform={blinkTransform}
+              style={{ transition: follow ? `transform ${BLINK_MS}ms ease-in-out` : undefined }}
+            >
+              <EyePillShape {...LEFT_EYE} />
+              <EyePillShape {...RIGHT_EYE} />
+            </g>
           </g>
         </g>
       </svg>
