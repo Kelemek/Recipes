@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useVoiceSearch } from "@/components/use-voice-search";
-import { VOICE_LISTEN_TIMEOUT_MS } from "@/domain/speech-recognition";
+import { VOICE_START_TIMEOUT_MS } from "@/domain/speech-recognition";
 import { resetVoiceSearchRegistry } from "@/domain/voice-search-registry";
 
 type ResultEvent = {
@@ -69,13 +69,16 @@ class HeldEndRecognition extends FakeRecognition {
 function VoiceProbe({
   value: initialValue,
   onChange,
+  commitInterim = true,
 }: {
   value: string;
   onChange: (next: string) => void;
+  commitInterim?: boolean;
 }) {
   const [value, setValue] = useState(initialValue);
   const voice = useVoiceSearch({
     value,
+    commitInterim,
     onChange: (next) => {
       setValue(next);
       onChange(next);
@@ -168,10 +171,51 @@ describe("useVoiceSearch", () => {
     expect(screen.getByText("listening")).toBeTruthy();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(VOICE_LISTEN_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(VOICE_START_TIMEOUT_MS);
     });
     expect(screen.getByText("idle")).toBeTruthy();
     expect(screen.getByText(/timed out/i)).toBeTruthy();
     vi.useRealTimers();
+  });
+
+  test("keeps a search preview when recognition ends without a final result", async () => {
+    const user = userEvent.setup();
+    const changes: string[] = [];
+    render(<VoiceProbe value="" commitInterim={false} onChange={(next) => changes.push(next)} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    act(() => {
+      FakeRecognition.instances[0]?.hear("chicken soup", false);
+    });
+    expect(screen.getByLabelText("Voice field")).toHaveProperty("value", "chicken soup");
+
+    act(() => {
+      FakeRecognition.instances[0]?.finish();
+    });
+    expect(changes).toContain("chicken soup");
+    expect(screen.getByLabelText("Voice field")).toHaveProperty("value", "chicken soup");
+  });
+
+  test("starts listening again when the browser rejects an immediate restart", async () => {
+    const user = userEvent.setup();
+    class BusyThenReadyRecognition extends FakeRecognition {
+      start() {
+        if (FakeRecognition.instances.length === 1) {
+          throw new DOMException("recognition has already started", "InvalidStateError");
+        }
+        super.start();
+      }
+    }
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: BusyThenReadyRecognition,
+    });
+    render(<VoiceProbe value="" onChange={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    await waitFor(() => expect(FakeRecognition.instances.length).toBeGreaterThan(1));
+    expect(screen.getByText("listening")).toBeTruthy();
+    expect(screen.getByText("Listening…")).toBeTruthy();
+    expect(screen.queryByText(/did not work/i)).toBeNull();
   });
 });

@@ -55,13 +55,19 @@ export function SearchForm({
   const count = activeFilterCount(draft);
 
   if (!sameFilters(filters, seenFilters)) {
+    const shouldAdopt =
+      sameFilters(draft, seenFilters) ||
+      sameFilters(filters, draft) ||
+      (isBlankFilters(filters) && typeof window !== "undefined" && isBlankFilters(filtersFromLocation()));
     setSeenFilters(filters);
-    setQuery(filters.query);
-    setCourse(filters.course ?? "");
-    setCuisine(filters.cuisine ?? "");
-    setMainIngredient(filters.mainIngredient ?? "");
-    setHideMushrooms(filters.hideMushrooms);
-    if (activeFilterCount(filters) > 0) setOpen(true);
+    if (shouldAdopt) {
+      setQuery(filters.query);
+      setCourse(filters.course ?? "");
+      setCuisine(filters.cuisine ?? "");
+      setMainIngredient(filters.mainIngredient ?? "");
+      setHideMushrooms(filters.hideMushrooms);
+      if (activeFilterCount(filters) > 0) setOpen(true);
+    }
   }
 
   useEffect(() => {
@@ -75,16 +81,7 @@ export function SearchForm({
       if (activeFilterCount(next) > 0) setOpen(true);
     }
     function onPop() {
-      const params = new URLSearchParams(window.location.search);
-      adopt(
-        filtersFromSearchParams({
-          q: params.get("q") ?? undefined,
-          c: params.get("c") ?? undefined,
-          u: params.get("u") ?? undefined,
-          i: params.get("i") ?? undefined,
-          m: params.get("m") ?? undefined,
-        }),
-      );
+      adopt(filtersFromLocation());
     }
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -274,6 +271,10 @@ function blank(value: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
+function isBlankFilters(filters: SearchFilters): boolean {
+  return filters.query === "" && activeFilterCount(filters) === 0;
+}
+
 function sameFilters(left: SearchFilters, right: SearchFilters): boolean {
   return (
     left.query === right.query &&
@@ -282,6 +283,17 @@ function sameFilters(left: SearchFilters, right: SearchFilters): boolean {
     left.mainIngredient === right.mainIngredient &&
     left.hideMushrooms === right.hideMushrooms
   );
+}
+
+function filtersFromLocation(): SearchFilters {
+  const params = new URLSearchParams(window.location.search);
+  return filtersFromSearchParams({
+    q: params.get("q") ?? undefined,
+    c: params.get("c") ?? undefined,
+    u: params.get("u") ?? undefined,
+    i: params.get("i") ?? undefined,
+    m: params.get("m") ?? undefined,
+  });
 }
 
 function samePlace(href: string): boolean {

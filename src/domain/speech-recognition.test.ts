@@ -18,6 +18,7 @@ describe("mapSpeechError", () => {
     expect(mapSpeechError("no-speech")).toBe("no-speech");
     expect(mapSpeechError("network")).toBe("network");
     expect(mapSpeechError("aborted")).toBe("aborted");
+    expect(mapSpeechError("audio-capture")).toBe("capture");
     expect(mapSpeechError("unknown")).toBe("other");
   });
 });
@@ -26,6 +27,7 @@ describe("speechErrorUserMessage", () => {
   test("returns copy for aborted and other failures", () => {
     expect(speechErrorUserMessage("aborted")).toMatch(/keyboard microphone/i);
     expect(speechErrorUserMessage("denied")).toMatch(/type instead/i);
+    expect(speechErrorUserMessage("capture")).toMatch(/microphone is unavailable/i);
   });
 });
 
