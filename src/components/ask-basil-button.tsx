@@ -12,7 +12,7 @@ const LEFT_EYE = { cx: 297.81, cy: 221.17, length: 116, width: 48 };
 const RIGHT_EYE = { cx: 395.73, cy: 194.58, length: 116, width: 43 };
 const EYE_MID_X = (LEFT_EYE.cx + RIGHT_EYE.cx) / 2;
 const EYE_MID_Y = (LEFT_EYE.cy + RIGHT_EYE.cy) / 2;
-const EYE_TRAVEL = 28;
+const EYE_TRAVEL = { left: 72, right: 28, up: 60, down: 28 };
 const EYE_LERP = 0.18;
 const EYE_SETTLE = 0.05;
 const BLINK_MS = 120;
@@ -24,12 +24,13 @@ type EyeOffset = { x: number; y: number };
 
 type EyePill = { cx: number; cy: number; length: number; width: number };
 
-export function clampEyeOffset(dx: number, dy: number, maxDistance: number): EyeOffset {
-  const length = Math.hypot(dx, dy);
-  if (length === 0) return { x: 0, y: 0 };
-  if (length <= maxDistance) return { x: dx, y: dy };
-  const scale = maxDistance / length;
-  return { x: dx * scale, y: dy * scale };
+export function clampEyeOffset(dx: number, dy: number): EyeOffset {
+  if (dx === 0 && dy === 0) return { x: 0, y: 0 };
+  const maxX = dx < 0 ? EYE_TRAVEL.left : EYE_TRAVEL.right;
+  const maxY = dy < 0 ? EYE_TRAVEL.up : EYE_TRAVEL.down;
+  const length = Math.hypot(dx / maxX, dy / maxY);
+  if (length <= 1) return { x: dx, y: dy };
+  return { x: dx / length, y: dy / length };
 }
 
 export function basilEyesFollowPointer({ reducedMotion }: { reducedMotion: boolean }): boolean {
@@ -127,7 +128,6 @@ export function AskBasilButton() {
       targetRef.current = clampEyeOffset(
         clientX - (box.left + box.width / 2),
         clientY - (box.top + box.height / 2),
-        EYE_TRAVEL,
       );
       if (typeof window.requestAnimationFrame !== "function") {
         offsetRef.current = targetRef.current;
