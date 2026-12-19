@@ -25,7 +25,7 @@ import { recipePhotoObjectPath, recipePhotoRewrite } from "@/domain/photos";
 import type { RecipeCard } from "@/domain/recipes";
 import { mealPlanHref } from "@/domain/plan-url";
 import { kitchenSection } from "@/domain/sections";
-import { activeFilterCount, filtersFromSearchParams, mergeSearchHits, parseRecipeFilterOptions, planSearch, searchHref, trayIsActive } from "@/domain/search";
+import { activeFilterCount, filtersFromSearchParams, matchesSearchText, mergeSearchHits, parseRecipeFilterOptions, planSearch, searchHref, trayIsActive } from "@/domain/search";
 import { parseMealEntries, parseMealWriteAck } from "@/domain/meals";
 import { parseRecipeCards } from "@/domain/recipes";
 
@@ -175,14 +175,88 @@ describe("planSearch", () => {
     expect(plan).toEqual({
       kind: "search",
       raw: "Chicken 100%",
-      websearch: "Chicken 100%",
+      websearch: "chicken 100",
       prefix: "chicken:* & 100:*",
       titlePattern: "%Chicken 100\\%%",
+      titleRegexes: ["c['\u2018\u2019]?h['\u2018\u2019]?i['\u2018\u2019]?c['\u2018\u2019]?k['\u2018\u2019]?e['\u2018\u2019]?n", "1['\u2018\u2019]?0['\u2018\u2019]?0"],
       course: null,
       cuisine: null,
       mainIngredient: "Chicken",
       hideMushrooms: false,
     });
+  });
+
+  test("matches apostrophes, and versus ampersand, and scrambled title words", () => {
+    const culvers = planSearch({
+      query: "culvers",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
+    const culverPossessive = planSearch({
+      query: "Culver's",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
+    expect(culvers.kind).toBe("search");
+    expect(culverPossessive.kind).toBe("search");
+    if (culvers.kind !== "search" || culverPossessive.kind !== "search") return;
+    expect(matchesSearchText("Culver's ButterBurger", culvers)).toBe(true);
+    expect(matchesSearchText("Culver\u2019s ButterBurger", culvers)).toBe(true);
+    expect(matchesSearchText("Culver's ButterBurger", culverPossessive)).toBe(true);
+    expect(matchesSearchText("Cheese soup", culvers)).toBe(false);
+
+    const andQuery = planSearch({
+      query: "macaroni and cheese",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
+    const ampQuery = planSearch({
+      query: "macaroni & cheese",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
+    expect(andQuery.kind).toBe("search");
+    expect(ampQuery.kind).toBe("search");
+    if (andQuery.kind !== "search" || ampQuery.kind !== "search") return;
+    expect(andQuery.prefix).toBe(ampQuery.prefix);
+    expect(matchesSearchText("Macaroni & Cheese", andQuery)).toBe(true);
+    expect(matchesSearchText("Macaroni and Cheese", ampQuery)).toBe(true);
+
+    const scrambled = planSearch({
+      query: "cheese mac",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
+    expect(scrambled.kind).toBe("search");
+    if (scrambled.kind !== "search") return;
+    expect(scrambled.prefix).toBe("cheese:* & mac:*");
+    expect(scrambled.websearch).toBe("cheese mac");
+    expect(matchesSearchText("Mac and Cheese", scrambled)).toBe(true);
+    expect(matchesSearchText("Homemade Mac & Cheese", scrambled)).toBe(true);
+    expect(matchesSearchText("Cheese soup", scrambled)).toBe(false);
+
+    const smores = planSearch({
+      query: "smores",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
+    expect(smores.kind).toBe("search");
+    if (smores.kind !== "search") return;
+    expect(smores.websearch).toBe("smores or s'mores");
+    expect(matchesSearchText("Baked S'mores Doughnuts", smores)).toBe(true);
+    expect(matchesSearchText("Baked S\u2019mores Doughnuts", smores)).toBe(true);
   });
 });
 

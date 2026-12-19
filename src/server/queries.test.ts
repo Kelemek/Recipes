@@ -41,7 +41,7 @@ function query() {
   const result = nextResult();
   const builder: Record<string, unknown> = {};
   const chain = () => builder;
-  for (const method of ["select", "eq", "gte", "lte", "order", "limit", "range", "ilike", "textSearch", "not"]) {
+  for (const method of ["select", "eq", "gte", "lte", "order", "limit", "range", "ilike", "regexIMatch", "textSearch", "not", "or"]) {
     builder[method] = vi.fn(chain);
   }
   builder.maybeSingle = vi.fn(async () => result);

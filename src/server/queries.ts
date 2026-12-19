@@ -85,7 +85,7 @@ export async function searchRecipeCards(filters: SearchFilters): Promise<RecipeC
     case "search": {
       const prefix = plan.prefix;
       const [titleHits, webHits, prefixHits] = await Promise.all([
-        rows(base().ilike("title", plan.titlePattern).order("title", { ascending: true }).limit(SEARCH_LEG_LIMIT)),
+        rows(matchSearchText(base(), "title", plan).order("title", { ascending: true }).limit(SEARCH_LEG_LIMIT)),
         rows(
           base()
             .textSearch("search_tsv", plan.websearch, { type: "websearch", config: "english" })
@@ -104,7 +104,7 @@ export async function searchRecipeCards(filters: SearchFilters): Promise<RecipeC
       const merged = mergeSearchHits([titleHits, webHits, prefixHits]);
       if (merged.length > 0) return merged;
       return rows(
-        base().ilike("ingredients", plan.titlePattern).order("title", { ascending: true }).limit(SEARCH_LEG_LIMIT),
+        matchSearchText(base(), "ingredients", plan).order("title", { ascending: true }).limit(SEARCH_LEG_LIMIT),
       );
     }
     default: {
@@ -139,7 +139,7 @@ async function fetchSimple(
   query = scopeRecipes(query, plan);
   if (mode === "ingredients") {
     if (plan.kind !== "search") throw new Error("Search did not return a total.");
-    query = query.ilike("ingredients", plan.titlePattern);
+    query = matchSearchText(query, "ingredients", plan);
   }
   const offset = pageOffset(page, size);
   const { data, error, count } = await query
@@ -216,29 +216,49 @@ function scopeRecipes<Q extends { eq(column: string, value: string | boolean): Q
   return next;
 }
 
-function applyTier<
-  Q extends {
-    ilike(column: string, pattern: string): Q;
-    not(column: string, operator: string, value: string): Q;
-    textSearch(
-      column: string,
-      query: string,
-      options?: { config?: string; type?: "plain" | "phrase" | "websearch" },
-    ): Q;
-  },
->(query: Q, plan: TextPlan, tier: SearchTier): Q {
+type TextQuery<Q> = {
+  ilike(column: string, pattern: string): Q;
+  regexIMatch(column: string, pattern: string): Q;
+  not(column: string, operator: string, value: string): Q;
+  or(filters: string): Q;
+  textSearch(
+    column: string,
+    query: string,
+    options?: { config?: string; type?: "plain" | "phrase" | "websearch" },
+  ): Q;
+};
+
+function matchSearchText<Q extends TextQuery<Q>>(query: Q, column: "title" | "ingredients", plan: TextPlan): Q {
+  if (plan.titleRegexes.length === 0) return query.ilike(column, plan.titlePattern);
+  let next = query;
+  for (const pattern of plan.titleRegexes) {
+    next = next.regexIMatch(column, pattern);
+  }
+  return next;
+}
+
+function excludeTitleMatch<Q extends TextQuery<Q>>(query: Q, plan: TextPlan): Q {
+  if (plan.titleRegexes.length === 0) return query.not("title", "ilike", plan.titlePattern);
+  if (plan.titleRegexes.length === 1) {
+    const pattern = plan.titleRegexes[0];
+    if (pattern === undefined) return query;
+    return query.not("title", "imatch", pattern);
+  }
+  return query.or(plan.titleRegexes.map((pattern) => `title.not.imatch."${pattern}"`).join(","));
+}
+
+function applyTier<Q extends TextQuery<Q>>(query: Q, plan: TextPlan, tier: SearchTier): Q {
   switch (tier) {
     case "title":
-      return query.ilike("title", plan.titlePattern);
+      return matchSearchText(query, "title", plan);
     case "web":
-      return query.not("title", "ilike", plan.titlePattern).textSearch("search_tsv", plan.websearch, {
+      return excludeTitleMatch(query, plan).textSearch("search_tsv", plan.websearch, {
         type: "websearch",
         config: "english",
       });
     case "prefix":
       if (plan.prefix === null) return query;
-      return query
-        .not("title", "ilike", plan.titlePattern)
+      return excludeTitleMatch(query, plan)
         .not("search_tsv", "wfts(english)", plan.websearch)
         .textSearch("search_tsv", plan.prefix, { config: "english" });
     default: {
