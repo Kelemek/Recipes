@@ -97,6 +97,7 @@ export function useVoiceSearch({
     pendingTranscriptRef.current = null;
     setListeningState(false);
     setPreview(null);
+    setStatus(null);
     releaseVoiceSearch(owner.current);
   }, [clearRetry, clearTimer, setListeningState]);
 
@@ -117,7 +118,19 @@ export function useVoiceSearch({
 
   useEffect(() => {
     const id = owner.current;
+    function releaseIfListening() {
+      if (!listeningRef.current && sessionRef.current === null) return;
+      commitPending();
+      abandon();
+    }
+    function releaseIfHidden() {
+      if (document.hidden) releaseIfListening();
+    }
+    document.addEventListener("visibilitychange", releaseIfHidden);
+    window.addEventListener("pagehide", releaseIfListening);
     return () => {
+      document.removeEventListener("visibilitychange", releaseIfHidden);
+      window.removeEventListener("pagehide", releaseIfListening);
       intentionalStop.current = true;
       generationRef.current += 1;
       if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
@@ -126,7 +139,7 @@ export function useVoiceSearch({
       sessionRef.current = null;
       releaseVoiceSearch(id);
     };
-  }, []);
+  }, [abandon, commitPending]);
 
   const onType = useCallback(
     (next: string) => {
