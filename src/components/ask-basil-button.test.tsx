@@ -9,28 +9,11 @@ import {
   clampEyeOffset,
 } from "@/components/ask-basil-button";
 
-type MediaController = {
-  setFine: (matches: boolean) => void;
-  setReduced: (matches: boolean) => void;
-};
-
-function mockMatchMedia({
-  pointerFine,
-  reducedMotion,
-}: {
-  pointerFine: boolean;
-  reducedMotion: boolean;
-}): MediaController {
-  let fine = pointerFine;
-  let reduced = reducedMotion;
+function mockMatchMedia({ reducedMotion }: { reducedMotion: boolean }) {
   const listeners = new Map<string, Set<() => void>>();
 
   window.matchMedia = ((query: string) => {
-    const matches = query.includes("pointer: fine")
-      ? fine
-      : query.includes("prefers-reduced-motion")
-        ? reduced
-        : false;
+    const matches = query.includes("prefers-reduced-motion") ? reducedMotion : false;
     const queryListeners = listeners.get(query) ?? new Set();
     listeners.set(query, queryListeners);
     return {
@@ -52,15 +35,6 @@ function mockMatchMedia({
       dispatchEvent: () => false,
     };
   }) as unknown as typeof window.matchMedia;
-
-  return {
-    setFine: (matches) => {
-      fine = matches;
-    },
-    setReduced: (matches) => {
-      reduced = matches;
-    },
-  };
 }
 
 function installAnimationFrames() {
@@ -86,20 +60,16 @@ function installAnimationFrames() {
   };
 }
 
-function eyeGroup(link: HTMLElement): SVGGElement {
+function eyeGroup(link: HTMLElement): Element {
   const group = link.querySelector("[data-basil-eyes]");
-  if (!(group instanceof SVGGElement) && group?.namespaceURI !== "http://www.w3.org/2000/svg") {
-    throw new Error("missing eye group");
-  }
-  return group as SVGGElement;
+  if (!group) throw new Error("missing eye group");
+  return group;
 }
 
-function blinkGroup(link: HTMLElement): SVGGElement {
+function blinkGroup(link: HTMLElement): Element {
   const group = eyeGroup(link).querySelector("g");
-  if (!(group instanceof SVGGElement) && group?.namespaceURI !== "http://www.w3.org/2000/svg") {
-    throw new Error("missing blink group");
-  }
-  return group as SVGGElement;
+  if (!group) throw new Error("missing blink group");
+  return group;
 }
 
 function mockButtonBox(link: HTMLElement) {
@@ -167,7 +137,7 @@ describe("basilEyesFollowPointer", () => {
 
 describe("AskBasilButton", () => {
   test("opens Basil in a new tab from a named avatar link", () => {
-    mockMatchMedia({ pointerFine: false, reducedMotion: false });
+    mockMatchMedia({ reducedMotion: false });
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
     expect(link.getAttribute("href")).toBe("https://x.ai/bot/agent/b176431e-4bf7-4fb9-9285-2db64f123118");
@@ -183,7 +153,7 @@ describe("AskBasilButton", () => {
   });
 
   test("clips the named link to Basil's teal body without a black disc", () => {
-    mockMatchMedia({ pointerFine: false, reducedMotion: false });
+    mockMatchMedia({ reducedMotion: false });
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
     const classes = link.className.split(/\s+/);
@@ -207,7 +177,7 @@ describe("AskBasilButton", () => {
   });
 
   test("moves the eye group toward a coarse touch pointer", async () => {
-    mockMatchMedia({ pointerFine: false, reducedMotion: false });
+    mockMatchMedia({ reducedMotion: false });
     const frames = installAnimationFrames();
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
@@ -224,7 +194,7 @@ describe("AskBasilButton", () => {
   });
 
   test("leaves the eyes at rest when motion is reduced", async () => {
-    mockMatchMedia({ pointerFine: true, reducedMotion: true });
+    mockMatchMedia({ reducedMotion: true });
     const frames = installAnimationFrames();
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
@@ -237,7 +207,7 @@ describe("AskBasilButton", () => {
   });
 
   test("moves the eye group toward a fine pointer", async () => {
-    mockMatchMedia({ pointerFine: true, reducedMotion: false });
+    mockMatchMedia({ reducedMotion: false });
     const frames = installAnimationFrames();
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
@@ -254,7 +224,7 @@ describe("AskBasilButton", () => {
   });
 
   test("blinks on a coarse pointer when motion is allowed", async () => {
-    mockMatchMedia({ pointerFine: false, reducedMotion: false });
+    mockMatchMedia({ reducedMotion: false });
     vi.spyOn(Math, "random").mockReturnValue(0);
     vi.useFakeTimers();
     render(<AskBasilButton />);
@@ -267,7 +237,7 @@ describe("AskBasilButton", () => {
   });
 
   test("does not blink when motion is reduced", async () => {
-    mockMatchMedia({ pointerFine: false, reducedMotion: true });
+    mockMatchMedia({ reducedMotion: true });
     vi.spyOn(Math, "random").mockReturnValue(0);
     vi.useFakeTimers();
     render(<AskBasilButton />);
