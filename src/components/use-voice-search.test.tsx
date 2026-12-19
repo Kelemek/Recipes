@@ -226,6 +226,72 @@ describe("useVoiceSearch", () => {
     expect(screen.queryByText(/did not work/i)).toBeNull();
   });
 
+  test("hears a second phrase on the same field after the first listen ends", async () => {
+    const user = userEvent.setup();
+    const changes: string[] = [];
+    render(<VoiceProbe value="" onChange={(next) => changes.push(next)} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    act(() => {
+      FakeRecognition.instances[0]?.hear("soup", true);
+      FakeRecognition.instances[0]?.finish();
+    });
+    expect(screen.getByText("idle")).toBeTruthy();
+    expect(changes).toContain("soup");
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+    act(() => {
+      FakeRecognition.instances.at(-1)?.hear("stew", true);
+    });
+    expect(changes).toContain("stew");
+    expect(screen.getByLabelText("Voice field")).toHaveProperty("value", "stew");
+  });
+
+  test("keeps the second listen alive when the first session ends twice", async () => {
+    const user = userEvent.setup();
+    render(<VoiceProbe value="" onChange={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    act(() => {
+      FakeRecognition.instances[0]?.hear("soup", true);
+      FakeRecognition.instances[0]?.finish();
+    });
+    expect(screen.getByText("idle")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+    act(() => {
+      FakeRecognition.instances[0]?.finish();
+    });
+    expect(screen.getByText("listening")).toBeTruthy();
+    act(() => {
+      FakeRecognition.instances.at(-1)?.hear("stew", true);
+    });
+    expect(screen.getByLabelText("Voice field")).toHaveProperty("value", "stew");
+  });
+
+  test("hears a second phrase after the field remounts following a finished listen", async () => {
+    const user = userEvent.setup();
+    const first = render(<VoiceProbe value="" onChange={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    act(() => {
+      FakeRecognition.instances[0]?.hear("soup", true);
+      FakeRecognition.instances[0]?.finish();
+    });
+    expect(screen.getByText("idle")).toBeTruthy();
+
+    first.unmount();
+    render(<VoiceProbe value="" onChange={() => undefined} />);
+    await user.click(screen.getByRole("button", { name: "Mic" }));
+    expect(screen.getByText("listening")).toBeTruthy();
+    act(() => {
+      FakeRecognition.instances.at(-1)?.hear("stew", true);
+    });
+    expect(screen.getByLabelText("Voice field")).toHaveProperty("value", "stew");
+  });
+
   test("starts listening again after the field remounts on another page", async () => {
     const user = userEvent.setup();
     const first = render(<VoiceProbe value="" onChange={() => undefined} />);

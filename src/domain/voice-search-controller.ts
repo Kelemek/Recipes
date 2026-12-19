@@ -144,7 +144,26 @@ function finishListen(activeGeneration: number): void {
   clearRetry();
   commitPending(clients.get(activeId));
   session = null;
-  setView(activeId, { listening: false, status: viewFor(activeId).status, preview: null });
+  generation += 1;
+  const status = viewFor(activeId).status;
+  setView(activeId, {
+    listening: false,
+    status: status === "Listening…" ? null : status,
+    preview: null,
+  });
+}
+
+function isCurrentSession(
+  id: symbol,
+  activeGeneration: number,
+  ownerSession: { current: VoiceSession | null },
+): boolean {
+  return (
+    generation === activeGeneration &&
+    activeId === id &&
+    session !== null &&
+    session === ownerSession.current
+  );
 }
 
 function stopActiveForHide(): void {
@@ -175,15 +194,19 @@ function ensureBrowserListeners(): void {
   });
 }
 
-function callbacksFor(id: symbol, activeGeneration: number): VoiceSearchSessionCallbacks {
+function callbacksFor(
+  id: symbol,
+  activeGeneration: number,
+  ownerSession: { current: VoiceSession | null },
+): VoiceSearchSessionCallbacks {
   return {
     onStart: () => {
-      if (generation !== activeGeneration || session === null || activeId !== id) return;
+      if (!isCurrentSession(id, activeGeneration, ownerSession)) return;
       setView(id, { listening: true, status: "Listening…", preview: viewFor(id).preview });
       armTimer(activeGeneration, VOICE_LISTEN_TIMEOUT_MS);
     },
     onEnd: () => {
-      if (generation !== activeGeneration || session === null || activeId !== id) return;
+      if (!isCurrentSession(id, activeGeneration, ownerSession)) return;
       const endedEarly =
         !intentionalStop &&
         !heardTranscript &&
@@ -192,12 +215,13 @@ function callbacksFor(id: symbol, activeGeneration: number): VoiceSearchSessionC
       if (endedEarly) {
         earlyRetries += 1;
         session = null;
+        ownerSession.current = null;
         retryId = window.setTimeout(() => {
           retryId = null;
           if (generation !== activeGeneration || activeId !== id) return;
           void waitForSpeechRecognitionIdle(VOICE_TEARDOWN_WAIT_MS).then(() => {
             if (generation !== activeGeneration || activeId !== id) return;
-            const next = attach(callbacksFor(id, activeGeneration));
+            const next = attachOwnedSession(id, activeGeneration);
             if (!next) {
               abandonActive();
               setView(id, { listening: false, status: speechErrorUserMessage("other"), preview: null });
@@ -212,7 +236,7 @@ function callbacksFor(id: symbol, activeGeneration: number): VoiceSearchSessionC
       finishListen(activeGeneration);
     },
     onTranscript: (text, kind) => {
-      if (generation !== activeGeneration || session === null || activeId !== id) return;
+      if (!isCurrentSession(id, activeGeneration, ownerSession)) return;
       const current = clients.get(id);
       if (!current) return;
       heardTranscript = true;
@@ -232,7 +256,7 @@ function callbacksFor(id: symbol, activeGeneration: number): VoiceSearchSessionC
       current.onChange(next);
     },
     onError: (kind: SpeechRecognitionErrorKind) => {
-      if (generation !== activeGeneration || session === null || activeId !== id) return;
+      if (!isCurrentSession(id, activeGeneration, ownerSession)) return;
       if (kind === "aborted" && intentionalStop) return;
       setView(id, {
         listening: viewFor(id).listening,
@@ -241,6 +265,13 @@ function callbacksFor(id: symbol, activeGeneration: number): VoiceSearchSessionC
       });
     },
   };
+}
+
+function attachOwnedSession(id: symbol, activeGeneration: number): VoiceSession | null {
+  const ownerSession: { current: VoiceSession | null } = { current: null };
+  const next = attach(callbacksFor(id, activeGeneration, ownerSession));
+  ownerSession.current = next;
+  return next;
 }
 
 function attach(callbacks: VoiceSearchSessionCallbacks): VoiceSession | null {
@@ -268,7 +299,7 @@ function begin(active: VoiceSession, id: symbol, activeGeneration: number, retri
       haltRecognition(previous);
       void waitForSpeechRecognitionIdle(VOICE_TEARDOWN_WAIT_MS).then(() => {
         if (generation !== activeGeneration || activeId !== id) return;
-        const next = attach(callbacksFor(id, activeGeneration));
+        const next = attachOwnedSession(id, activeGeneration);
         if (!next) {
           abandonActive();
           setView(id, { listening: false, status: speechErrorUserMessage("other"), preview: null });
@@ -328,7 +359,7 @@ export function startVoiceSearch(id: symbol): void {
   earlyRetries = 0;
   setView(id, { listening: true, status: "Listening…", preview: null });
 
-  const attached = attach(callbacksFor(id, activeGeneration));
+  const attached = attachOwnedSession(id, activeGeneration);
   if (!attached) {
     setView(id, { listening: false, status: speechErrorUserMessage("other"), preview: null });
     return;
