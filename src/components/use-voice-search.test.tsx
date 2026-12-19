@@ -112,6 +112,8 @@ afterEach(() => {
     configurable: true,
     get: () => "Mozilla/5.0",
   });
+  Reflect.deleteProperty(window, "speechSynthesis");
+  Reflect.deleteProperty(window, "SpeechSynthesisUtterance");
   vi.useRealTimers();
 });
 
@@ -392,17 +394,32 @@ describe("useVoiceSearch", () => {
 
   test("starts later iPhone listens without speaking a prompt", async () => {
     const user = userEvent.setup();
-    const spoken: string[] = [];
+    const spoken: { text: string; volume: number }[] = [];
     Object.defineProperty(window.navigator, "userAgent", {
       configurable: true,
       get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)",
+    });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      configurable: true,
+      value: class {
+        text: string;
+        volume = 1;
+        rate = 1;
+        lang = "";
+        onend: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor(text: string) {
+          this.text = text;
+        }
+      },
     });
     Object.defineProperty(window, "speechSynthesis", {
       configurable: true,
       value: {
         cancel() {},
-        speak(utterance: { text: string }) {
-          spoken.push(utterance.text);
+        speak(utterance: { text: string; volume: number; onend?: (() => void) | null }) {
+          spoken.push({ text: utterance.text, volume: utterance.volume });
+          utterance.onend?.();
         },
       },
     });
@@ -418,7 +435,11 @@ describe("useVoiceSearch", () => {
 
     await user.click(screen.getByRole("button", { name: "Mic" }));
     await waitFor(() => expect(screen.getByText("listening")).toBeTruthy());
-    expect(spoken).toEqual([]);
+    expect(spoken).toEqual([{ text: " ", volume: 0 }]);
     expect(FakeRecognition.instances.length).toBeGreaterThan(1);
+    act(() => {
+      FakeRecognition.instances.at(-1)?.hear("stew", true);
+    });
+    expect(screen.getByLabelText("Voice field")).toHaveProperty("value", "stew");
   });
 });
