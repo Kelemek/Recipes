@@ -105,6 +105,10 @@ describe("recipe photo and summary", () => {
     const { rerender } = render(<RecipePhoto title="Soup" photoPath={null} />);
     expect(screen.getByText("S")).toBeTruthy();
     rerender(<RecipePhoto title="Soup" photoPath="/photos/soup.webp" zoomable />);
+    const photo = screen.getByRole("button", { name: "View full photo of Soup" }).querySelector("img");
+    expect(photo?.getAttribute("width")).toBe("1200");
+    expect(photo?.getAttribute("height")).toBe("900");
+    expect(photo?.className).toContain("aspect-[4/3]");
     await user.click(screen.getByRole("button", { name: "View full photo of Soup" }));
     expect(screen.getByRole("dialog", { name: "Photo of Soup" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Close" }));

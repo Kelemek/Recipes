@@ -166,6 +166,56 @@ describe("SlotSheet search", () => {
       />,
     );
     await user.type(screen.getByLabelText("Find a recipe"), "soup");
-    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Search failed.");
+    expect(await screen.findByText("Search failed.")).toBeTruthy();
+  });
+
+  test("shows searching copy and ignores a second save while the first is in flight", async () => {
+    const user = userEvent.setup();
+    let finishSearch: ((cards: { id: string; title: string; course: null; photoPath: null; totalMinutes: null; hasMushrooms: false }[]) => void) | undefined;
+    searchRecipes.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSearch = resolve;
+        }),
+    );
+    let finishSave: ((value: { ok: true; change: { kind: "insert"; planDate: string; mealType: "dinner"; recipeId: null; title: string; notes: string; sortOrder: number } }) => void) | undefined;
+    vi.mocked(placeNote).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishSave = resolve;
+        }),
+    );
+    render(
+      <SlotSheet
+        slot={{ planDate: "2026-12-18", mealType: "dinner" }}
+        entries={[]}
+        filters={filters}
+        onClose={() => undefined}
+      />,
+    );
+    await user.type(screen.getByLabelText("Find a recipe"), "soup");
+    expect(await screen.findByText("Searching recipes.")).toBeTruthy();
+    await waitFor(() => expect(searchRecipes).toHaveBeenCalled());
+    finishSearch?.([]);
+    await waitFor(() => expect(screen.getByText("No recipes matched.")).toBeTruthy());
+    await user.type(screen.getByLabelText("Title", { selector: "#note-title" }), "Salad");
+    const save = screen.getByRole("button", { name: "Save note" });
+    save.click();
+    save.click();
+    expect(await screen.findByRole("button", { name: "Saving" })).toHaveProperty("disabled", true);
+    expect(placeNote).toHaveBeenCalledTimes(1);
+    finishSave?.({
+      ok: true,
+      change: {
+        kind: "insert",
+        planDate: "2026-12-18",
+        mealType: "dinner",
+        recipeId: null,
+        title: "Salad",
+        notes: "",
+        sortOrder: 0,
+      },
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save note" })).toHaveProperty("disabled", false));
   });
 });

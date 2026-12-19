@@ -28,7 +28,6 @@ const PLACE_ID = "7b0e6b4a-6d2e-4d1a-9c1a-2f5c8a1b0d14";
 
 const session = vi.hoisted(() => ({
   currentUserId: vi.fn(async () => "user-1" as string | null),
-  currentRequester: vi.fn(async () => ({ id: "user-1", label: "cook" }) as { id: string; label: string } | null),
 }));
 
 const queries = vi.hoisted(() => ({
@@ -77,8 +76,6 @@ vi.mock("next/navigation", () => ({ redirect }));
 beforeEach(() => {
   session.currentUserId.mockReset();
   session.currentUserId.mockResolvedValue("user-1");
-  session.currentRequester.mockReset();
-  session.currentRequester.mockResolvedValue({ id: "user-1", label: "cook" });
   queries.searchRecipeCards.mockClear();
   queries.getOpenGroceryList.mockReset();
   queries.getOpenGroceryList.mockResolvedValue({ id: "list-1", status: "open" });
@@ -204,12 +201,13 @@ describe("grocery, restaurant, and login actions", () => {
     supabase.rpc.mockResolvedValueOnce({ data: { ok: true, nextListId: null }, error: null });
     expect(await orderGroceryList()).toEqual({ ok: true, nextListId: null });
     expect(revalidatePath).toHaveBeenCalledWith("/grocery");
+    expect(session.currentUserId).toHaveBeenCalledTimes(6);
   });
 
   test("rejects a signed-out grocery write, a blank name, and a bad barcode", async () => {
-    session.currentRequester.mockResolvedValue(null);
+    session.currentUserId.mockResolvedValue(null);
     expect(await addGroceryItem("Milk")).toEqual({ ok: false, reason: "missing" });
-    session.currentRequester.mockResolvedValue({ id: "user-1", label: "cook" });
+    session.currentUserId.mockResolvedValue("user-1");
     expect(await addGroceryItem("  ")).toEqual({ ok: false, reason: "blank" });
     expect(await addGroceryItem("Milk", "abc")).toEqual({ ok: false, reason: "upc" });
     session.currentUserId.mockResolvedValue(null);

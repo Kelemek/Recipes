@@ -55,14 +55,17 @@ export function RestaurantList({
   const shown = visibleRestaurants(restaurants, filters);
 
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (query.trim() !== "") params.set("q", query.trim());
-    if (cuisine.trim() !== "") params.set("u", cuisine.trim());
-    if (timesOrdered !== "any") params.set("t", timesOrdered);
-    const search = params.toString();
-    const href = search === "" ? "/restaurants" : `/restaurants?${search}`;
-    const current = `${window.location.pathname}${window.location.search}`;
-    if (current !== href) router.replace(href, { scroll: false });
+    const handle = window.setTimeout(() => {
+      const params = new URLSearchParams();
+      if (query.trim() !== "") params.set("q", query.trim());
+      if (cuisine.trim() !== "") params.set("u", cuisine.trim());
+      if (timesOrdered !== "any") params.set("t", timesOrdered);
+      const search = params.toString();
+      const href = search === "" ? "/restaurants" : `/restaurants?${search}`;
+      const current = `${window.location.pathname}${window.location.search}`;
+      if (current !== href) router.replace(href, { scroll: false });
+    }, 200);
+    return () => window.clearTimeout(handle);
   }, [cuisine, query, router, timesOrdered]);
 
   async function save(next: RestaurantDraft) {

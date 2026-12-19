@@ -4,7 +4,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -57,7 +56,6 @@ export function PlanBoard({
   searched: boolean;
   filters: SearchFilters;
 }) {
-  const router = useRouter();
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 12 } }),
@@ -65,11 +63,14 @@ export function PlanBoard({
   const today = useLocalToday();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [placements, setPlacements] = useState<MealPlacement[]>([]);
+  const [trayDrops, setTrayDrops] = useState<MealEntry[]>([]);
   const [slot, setSlot] = useState<{ planDate: string; mealType: MealType } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const activePlacements = pendingPlacements(entries, placements);
   if (activePlacements.length !== placements.length) setPlacements(activePlacements);
-  const shown = applyPlacements(entries, activePlacements);
+  const pendingDrops = trayDrops.filter((drop) => !landedDrop(entries, drop));
+  if (pendingDrops.length !== trayDrops.length) setTrayDrops(pendingDrops);
+  const shown = [...applyPlacements(entries, activePlacements), ...pendingDrops];
 
   function openSlot(planDate: string, mealType: MealType) {
     setSlot({ planDate, mealType });
@@ -77,6 +78,10 @@ export function PlanBoard({
 
   function clearPlacement(id: string) {
     setPlacements((current) => current.filter((placement) => placement.id !== id));
+  }
+
+  function clearDrop(id: string) {
+    setTrayDrops((current) => current.filter((drop) => drop.id !== id));
   }
 
   async function onDragEnd(event: DragEndEvent) {
@@ -91,6 +96,9 @@ export function PlanBoard({
         setPlacements((current) => [...current.filter((item) => item.id !== placement.id), placement]);
       }
     }
+    const drop =
+      drag.kind === "recipe" ? optimisticDrop(tray, shown, drag.recipeId, target.planDate, target.mealType) : null;
+    if (drop) setTrayDrops((current) => [...current.filter((item) => item.id !== drop.id), drop]);
     try {
       const result =
         drag.kind === "recipe"
@@ -98,17 +106,19 @@ export function PlanBoard({
           : await moveEntry({ id: drag.entryId, planDate: target.planDate, mealType: target.mealType });
       if (!result.ok) {
         if (drag.kind === "entry") clearPlacement(drag.entryId);
+        if (drop) clearDrop(drop.id);
         setMessage(planFailure(result.reason));
         return;
       }
       if (result.change.kind === "noop") {
         if (drag.kind === "entry") clearPlacement(drag.entryId);
+        if (drop) clearDrop(drop.id);
         return;
       }
       setMessage(null);
-      router.refresh();
     } catch {
       if (drag.kind === "entry") clearPlacement(drag.entryId);
+      if (drop) clearDrop(drop.id);
       setMessage("Could not save that meal.");
     }
   }
@@ -301,11 +311,13 @@ function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
           </button>
         )}
       </div>
-      <RemoveMealButton
-        id={entry.id}
-        title={entry.title}
-        className="justify-self-start text-xs text-tomato underline disabled:opacity-60"
-      />
+      {entry.id.startsWith("optimistic:") ? null : (
+        <RemoveMealButton
+          id={entry.id}
+          title={entry.title}
+          className="justify-self-start text-xs text-tomato underline disabled:opacity-60"
+        />
+      )}
     </div>
   );
 }
@@ -338,6 +350,41 @@ function TrayCard({ card }: { card: RecipeCard }) {
         </button>
       </div>
     </article>
+  );
+}
+
+function optimisticDrop(
+  tray: RecipeCard[],
+  entries: MealEntry[],
+  recipeId: string,
+  planDate: string,
+  mealType: MealType,
+): MealEntry | null {
+  const card = tray.find((item) => item.id === recipeId);
+  if (!card) return null;
+  let sortOrder = 0;
+  for (const entry of entries) {
+    if (entry.planDate !== planDate || entry.mealType !== mealType) continue;
+    sortOrder = Math.max(sortOrder, entry.sortOrder + 1);
+  }
+  return {
+    id: `optimistic:${recipeId}:${planDate}:${mealType}`,
+    planDate,
+    mealType,
+    recipeId,
+    title: card.title,
+    notes: "",
+    sortOrder,
+  };
+}
+
+function landedDrop(entries: readonly MealEntry[], drop: MealEntry): boolean {
+  return entries.some(
+    (entry) =>
+      entry.recipeId === drop.recipeId &&
+      entry.planDate === drop.planDate &&
+      entry.mealType === drop.mealType &&
+      entry.title === drop.title,
   );
 }
 

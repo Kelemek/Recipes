@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { isIsoDate, longDate } from "@/domain/calendar";
 import { isMealType, planFailure, type MealEntry, type MealType, type PlanResult } from "@/domain/meals";
 import type { RecipeCard } from "@/domain/recipes";
@@ -59,10 +58,11 @@ function SheetBody({
   filters: SearchFilters;
   requestClose: () => void;
 }) {
-  const router = useRouter();
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<{ query: string; cards: RecipeCard[] } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const saving = useRef(false);
   const trimmed = query.trim();
   const ready = result !== null && result.query === trimmed;
   const hits = trimmed === "" || !ready ? [] : result.cards;
@@ -97,19 +97,24 @@ function SheetBody({
     };
   }, [filters.course, filters.cuisine, filters.hideMushrooms, filters.mainIngredient, trimmed]);
 
-  async function run(action: Promise<PlanResult>): Promise<boolean> {
+  async function run(action: () => Promise<PlanResult>): Promise<boolean> {
+    if (saving.current) return false;
+    saving.current = true;
+    setPending(true);
     try {
-      const outcome = await action;
+      const outcome = await action();
       if (!outcome.ok) {
         setMessage(planFailure(outcome.reason));
         return false;
       }
       setMessage(null);
-      router.refresh();
       return true;
     } catch {
       setMessage("Could not save that meal.");
       return false;
+    } finally {
+      saving.current = false;
+      setPending(false);
     }
   }
 
@@ -137,6 +142,7 @@ function SheetBody({
         <label htmlFor="sheet-search">Find a recipe</label>
         <VoiceSearchField id="sheet-search" type="search" value={query} commitInterim={false} onChange={setQuery} />
       </div>
+      {searching ? <p role="status">Searching recipes.</p> : null}
       {trimmed !== "" && !searching && hits.length === 0 && message === null ? (
         <p>No recipes matched.</p>
       ) : null}
@@ -145,9 +151,10 @@ function SheetBody({
           <li key={card.id}>
             <button
               type="button"
-              className="min-h-11 w-full rounded-md border border-ink/15 px-3 py-2 text-left hover:bg-lift"
+              className="min-h-11 w-full rounded-md border border-ink/15 px-3 py-2 text-left hover:bg-lift disabled:opacity-60"
+              disabled={pending}
               onClick={() => {
-                void run(
+                void run(() =>
                   placeRecipe({ planDate: slot.planDate, mealType: slot.mealType, recipeId: card.id }),
                 ).then((ok) => {
                   if (ok) clearSearch();
@@ -164,7 +171,7 @@ function SheetBody({
         onSubmit={(event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
-          void run(
+          void run(() =>
             placeNote({
               planDate: slot.planDate,
               mealType: slot.mealType,
@@ -183,14 +190,18 @@ function SheetBody({
           <label htmlFor="note-notes">Notes</label>
           <textarea id="note-notes" name="notes" />
         </div>
-        <button type="submit" className="min-h-11 rounded-md bg-green px-4 py-2 text-on-accent">
-          Save note
+        <button
+          type="submit"
+          className="min-h-11 rounded-md bg-green px-4 py-2 text-on-accent disabled:opacity-60"
+          disabled={pending}
+        >
+          {pending ? "Saving" : "Save note"}
         </button>
       </form>
       <ul className="grid gap-4">
         {entries.map((entry) => (
           <li key={entry.id} className="rounded-md border border-ink/10 bg-card p-3">
-            <EntryEditor entry={entry} onRun={run} />
+            <EntryEditor entry={entry} pending={pending} onRun={run} />
           </li>
         ))}
       </ul>
@@ -200,10 +211,12 @@ function SheetBody({
 
 function EntryEditor({
   entry,
+  pending,
   onRun,
 }: {
   entry: MealEntry;
-  onRun: (action: Promise<PlanResult>) => Promise<boolean>;
+  pending: boolean;
+  onRun: (action: () => Promise<PlanResult>) => Promise<boolean>;
 }) {
   const [planDate, setPlanDate] = useState(entry.planDate);
   const [mealType, setMealType] = useState<MealType>(entry.mealType);
@@ -213,7 +226,7 @@ function EntryEditor({
       onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
-        void onRun(editEntry({ id: entry.id, title: stringValue(form, "title"), notes: stringValue(form, "notes") }));
+        void onRun(() => editEntry({ id: entry.id, title: stringValue(form, "title"), notes: stringValue(form, "notes") }));
       }}
     >
       <div>
@@ -249,24 +262,30 @@ function EntryEditor({
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="min-h-11 rounded-md bg-tomato px-3 py-1.5 text-on-accent">
-          Save
+        <button
+          type="submit"
+          className="min-h-11 rounded-md bg-tomato px-3 py-1.5 text-on-accent disabled:opacity-60"
+          disabled={pending}
+        >
+          {pending ? "Saving" : "Save"}
         </button>
         <button
           type="button"
-          className="min-h-11 rounded-md border border-ink/20 px-3 py-1.5"
+          className="min-h-11 rounded-md border border-ink/20 px-3 py-1.5 disabled:opacity-60"
+          disabled={pending}
           onClick={() => {
             if (!isIsoDate(planDate)) return;
-            void onRun(moveEntry({ id: entry.id, planDate, mealType }));
+            void onRun(() => moveEntry({ id: entry.id, planDate, mealType }));
           }}
         >
           Move
         </button>
         <button
           type="button"
-          className="min-h-11 rounded-md border border-ink/20 px-3 py-1.5"
+          className="min-h-11 rounded-md border border-ink/20 px-3 py-1.5 disabled:opacity-60"
+          disabled={pending}
           onClick={() => {
-            void onRun(removeEntry({ id: entry.id }));
+            void onRun(() => removeEntry({ id: entry.id }));
           }}
         >
           Remove

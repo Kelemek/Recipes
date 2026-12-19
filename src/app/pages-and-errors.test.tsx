@@ -45,6 +45,11 @@ const redirect = vi.hoisted(() =>
     throw new Error(`redirect:${path}`);
   }),
 );
+const router = vi.hoisted(() => ({
+  refresh: vi.fn(),
+  push: vi.fn(),
+  replace: vi.fn(),
+}));
 const notFound = vi.hoisted(() =>
   vi.fn(() => {
     throw new Error("notFound");
@@ -56,7 +61,7 @@ vi.mock("@/server/queries", () => queries);
 vi.mock("next/navigation", () => ({
   redirect,
   notFound,
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => router,
   usePathname: () => "/",
 }));
 vi.mock("next/image", () => ({

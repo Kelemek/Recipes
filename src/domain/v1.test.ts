@@ -21,7 +21,7 @@ import {
   removeMeal,
   type MealEntry,
 } from "@/domain/meals";
-import { recipePhotoRewrite } from "@/domain/photos";
+import { recipePhotoObjectPath, recipePhotoRewrite } from "@/domain/photos";
 import type { RecipeCard } from "@/domain/recipes";
 import { mealPlanHref } from "@/domain/plan-url";
 import { kitchenSection } from "@/domain/sections";
@@ -456,6 +456,11 @@ describe("recipePhotoRewrite", () => {
     expect(recipePhotoRewrite("https://example.supabase.co/")).toBe(
       "https://example.supabase.co/storage/v1/object/public/recipe-photos/:path*",
     );
+  });
+
+  test("rejects photo path traversal", () => {
+    expect(recipePhotoObjectPath(["soup.webp"])).toBe("soup.webp");
+    expect(recipePhotoObjectPath(["..", "secret"])).toBeNull();
   });
 });
 

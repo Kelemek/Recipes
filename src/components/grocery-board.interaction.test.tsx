@@ -120,6 +120,7 @@ describe("GroceryBoard list actions", () => {
     await user.type(screen.getByLabelText("Name"), "Oat milk");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(renameGroceryItem).toHaveBeenCalledWith("item-1", "Oat milk");
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Saved.");
 
     await user.click(screen.getByRole("button", { name: "Delete Milk" }));
     await user.click(screen.getByRole("button", { name: "Keep" }));
@@ -165,5 +166,68 @@ describe("GroceryBoard list actions", () => {
     await user.click(screen.getByRole("button", { name: "Ordered" }));
     await user.click(screen.getByRole("button", { name: "Confirm ordered" }));
     expect(await screen.findByRole("status")).toHaveProperty("textContent", "Could not update the grocery list.");
+  });
+
+  test("holds an item immediately and leaves the rest of the list usable", async () => {
+    const user = userEvent.setup();
+    let finish: ((value: { ok: true; id: string }) => void) | undefined;
+    vi.mocked(holdGroceryItem).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(
+      <GroceryBoard
+        items={[
+          milk,
+          { ...milk, id: "item-2", name: "Eggs", requestedLabel: null },
+        ]}
+        suggestions={[]}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Hold Milk" }));
+    expect(await screen.findByRole("button", { name: "Unhold Milk" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hold Eggs" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Unhold Milk" })).toHaveProperty("disabled", true);
+    finish?.({ ok: true, id: "item-1" });
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Held.");
+  });
+
+  test("shows a new item before the add finishes and rolls back a failed hold", async () => {
+    const user = userEvent.setup();
+    let finishAdd: ((value: { ok: true; id: string }) => void) | undefined;
+    vi.mocked(addGroceryItem).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishAdd = resolve;
+        }),
+    );
+    vi.mocked(holdGroceryItem).mockResolvedValue({ ok: false, reason: "missing" });
+    render(<GroceryBoard items={[milk]} suggestions={[]} />);
+    await user.type(screen.getByLabelText("Item"), "Eggs");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("Eggs")).toBeTruthy();
+    finishAdd?.({ ok: true, id: "item-2" });
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Added.");
+
+    await user.click(screen.getByRole("button", { name: "Hold Milk" }));
+    expect(await screen.findByRole("status")).toHaveProperty(
+      "textContent",
+      "That item is no longer on the open list.",
+    );
+    expect(screen.getByRole("button", { name: "Hold Milk" })).toBeTruthy();
+  });
+
+  test("keeps the rename form open when save fails", async () => {
+    const user = userEvent.setup();
+    vi.mocked(renameGroceryItem).mockResolvedValue({ ok: false, reason: "blank" });
+    render(<GroceryBoard items={[milk]} suggestions={[]} />);
+    await user.click(screen.getByRole("button", { name: "Edit Milk" }));
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "Oat milk");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("status")).toHaveProperty("textContent", "Add a name before saving.");
+    expect(screen.getByLabelText("Name")).toHaveProperty("value", "Oat milk");
   });
 });

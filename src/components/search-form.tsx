@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { courseOptions } from "@/domain/courses";
 import { canonicalListHref, filterListHref, type PageSize } from "@/domain/pagination";
@@ -36,6 +36,7 @@ export function SearchForm({
   listPosition?: { page: number; size: PageSize } | null;
 }) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [query, setQuery] = useState(filters.query);
   const [course, setCourse] = useState(filters.course ?? "");
   const [cuisine, setCuisine] = useState(filters.cuisine ?? "");
@@ -200,6 +201,7 @@ export function SearchForm({
       <button type="submit" className="sr-only">
         Search
       </button>
+      {isPending ? <p role="status">Updating recipes.</p> : null}
     </form>
   );
 }

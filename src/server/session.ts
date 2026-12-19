@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "@/server/supabase";
 
 export async function hasSession(): Promise<boolean> {
@@ -10,7 +11,7 @@ export async function currentUserId(): Promise<string | null> {
   return requester?.id ?? null;
 }
 
-export async function currentRequester(): Promise<{ id: string; label: string | null } | null> {
+export const currentRequester = cache(async (): Promise<{ id: string; label: string | null } | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getClaims();
   if (error || !data) return null;
@@ -23,7 +24,7 @@ export async function currentRequester(): Promise<{ id: string; label: string | 
   const email = claims.email;
   const label = typeof email === "string" && email.trim() !== "" ? email.trim() : null;
   return { id: sub, label };
-}
+});
 
 function isClaimRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

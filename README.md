@@ -6,7 +6,7 @@ Family recipe search and drag-and-drop meal planner at `https://recipes.romans8.
 - **Auth:** Invite-only Supabase Auth. Sign in with the 6-digit email code. The server writes the session cookie as httpOnly for 400 days, and each visit renews it. There is no password, password reset, or signup screen. Kitchen access also requires a row in `public.kitchen_members`. **Settings** holds the theme and sign out. Desktop shows it in the top nav. The phone has no top header; Settings is the last bottom tab. Theme is System, Paper, or Night. System follows the device. Paper and Night stay in this browser.
 - **Data:** `public.recipes` (read-only in the app), `public.meal_plan_entries` (Lunch and Dinner), `public.grocery_lists` / `public.grocery_list_items` (one shared grocery list), `public.restaurants` / `public.restaurant_orders` (shared usual orders), and `public.kitchen_members` (who may use this kitchen on the shared Auth project), plus recipe photos in public Supabase Storage bucket `recipe-photos` proxied at `/photos/:path*`.
 
-Recipe photos are served from this app at `/photos/...`. Next.js rewrites that path to the public `recipe-photos` bucket, so a page can use the stored photo path as an image address.
+Recipe photos are served from this app at `/photos/...`. The photo route fetches the public `recipe-photos` object and caches it for a year, so a page can use the stored photo path as an image address.
 
 ## Recipes
 

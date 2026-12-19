@@ -65,9 +65,9 @@ export default async function RecipesPage({
             sizeInUrl={list.sizeInUrl}
           />
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {result.cards.map((card) => (
+            {result.cards.map((card, index) => (
               <li key={card.id}>
-                <RecipeSummary card={card} />
+                <RecipeSummary card={card} priority={index < 3} />
               </li>
             ))}
           </ul>

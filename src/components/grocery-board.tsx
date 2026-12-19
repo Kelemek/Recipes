@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -17,7 +17,6 @@ import {
   groceryUpcAfterNameEdit,
   type GroceryAck,
   type GroceryItem,
-  type GroceryOrderResult,
   type GrocerySuggestion,
   type GroceryUpcSource,
 } from "@/domain/grocery";
@@ -46,6 +45,12 @@ const quiet =
 
 type ScanPhase = "idle" | "starting" | "camera" | "lookup";
 
+type GroceryOptimistic =
+  | { type: "add"; item: GroceryItem }
+  | { type: "hold"; id: string; held: boolean }
+  | { type: "rename"; id: string; name: string }
+  | { type: "delete"; id: string };
+
 export function GroceryBoard({
   items,
   suggestions,
@@ -63,16 +68,19 @@ export function GroceryBoard({
   const [scannedUpc, setScannedUpc] = useState<string | null>(null);
   const [upcSource, setUpcSource] = useState<GroceryUpcSource>("none");
   const [message, setMessage] = useState<string | null>(null);
-  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [pendingAdd, setPendingAdd] = useState(false);
+  const [pendingOrder, setPendingOrder] = useState(false);
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [scan, setScan] = useState<ScanPhase>("idle");
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [confirmOrder, setConfirmOrder] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const pending = pendingKey !== null;
+  const [, startTransition] = useTransition();
+  const [optimisticItems, applyOptimistic] = useOptimistic(items, applyGroceryChange);
   const scannerOpen = scan === "starting" || scan === "camera";
-  const fieldLocked = pending || scan === "starting" || scan === "camera" || scan === "lookup";
+  const fieldLocked = pendingAdd || scan === "starting" || scan === "camera" || scan === "lookup";
   const micLocked = fieldLocked;
 
   useEffect(() => {
@@ -84,23 +92,41 @@ export function GroceryBoard({
     };
   }, []);
 
-  async function run(key: string, work: () => Promise<GroceryAck | GroceryOrderResult>, success: string) {
-    setPendingKey(key);
+  function markPending(id: string, pending: boolean) {
+    setPendingIds((current) => {
+      const next = new Set(current);
+      if (pending) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function runItem(
+    id: string,
+    change: GroceryOptimistic,
+    work: () => Promise<GroceryAck>,
+    success: string,
+    onSuccess?: () => void,
+  ) {
+    markPending(id, true);
     setMessage(null);
-    try {
-      const outcome = await work();
-      if (!outcome.ok) {
-        setMessage(groceryFailure(outcome.reason));
-        if (outcome.reason === "missing" || outcome.reason === "no-list") router.refresh();
-        return;
+    startTransition(async () => {
+      applyOptimistic(change);
+      try {
+        const outcome = await work();
+        if (!outcome.ok) {
+          setMessage(groceryFailure(outcome.reason));
+          if (outcome.reason === "missing" || outcome.reason === "no-list") router.refresh();
+          return;
+        }
+        onSuccess?.();
+        setMessage(success);
+      } catch {
+        setMessage("Could not update the grocery list.");
+      } finally {
+        markPending(id, false);
       }
-      setMessage(success);
-      router.refresh();
-    } catch {
-      setMessage("Could not update the grocery list.");
-    } finally {
-      setPendingKey(null);
-    }
+    });
   }
 
   function changeName(nextName: string) {
@@ -123,19 +149,41 @@ export function GroceryBoard({
 
   function add() {
     stopScan();
-    void run(
-      "add",
-      async () => {
+    const cleanedName = name.trim();
+    if (cleanedName === "") return;
+    const optimisticId = `optimistic:${cleanedName}`;
+    setPendingAdd(true);
+    setMessage(null);
+    startTransition(async () => {
+      applyOptimistic({
+        type: "add",
+        item: {
+          id: optimisticId,
+          listId: items[0]?.listId ?? "optimistic",
+          name: cleanedName,
+          upc: scannedUpc,
+          held: false,
+          requestedBy: null,
+          requestedLabel: null,
+        },
+      });
+      try {
         const outcome = await addGroceryItem(name, scannedUpc);
-        if (outcome.ok) {
-          setName("");
-          setScannedUpc(null);
-          setUpcSource("none");
+        if (!outcome.ok) {
+          setMessage(groceryFailure(outcome.reason));
+          if (outcome.reason === "missing" || outcome.reason === "no-list") router.refresh();
+          return;
         }
-        return outcome;
-      },
-      "Added.",
-    );
+        setName("");
+        setScannedUpc(null);
+        setUpcSource("none");
+        setMessage("Added.");
+      } catch {
+        setMessage("Could not update the grocery list.");
+      } finally {
+        setPendingAdd(false);
+      }
+    });
   }
 
   const stopScan = useCallback(() => {
@@ -235,7 +283,7 @@ export function GroceryBoard({
   }
 
   async function markOrdered() {
-    setPendingKey("order");
+    setPendingOrder(true);
     setMessage(null);
     try {
       const outcome = await orderGroceryList();
@@ -253,11 +301,10 @@ export function GroceryBoard({
           ? "Held items are on the next list."
           : "List closed. The next one starts when you add an item.",
       );
-      router.refresh();
     } catch {
       setMessage("Could not update the grocery list.");
     } finally {
-      setPendingKey(null);
+      setPendingOrder(false);
     }
   }
 
@@ -291,7 +338,7 @@ export function GroceryBoard({
               <button
                 type="button"
                 className={`${quiet} inline-flex shrink-0 items-center whitespace-nowrap`}
-                disabled={pending || scan !== "idle"}
+                disabled={pendingAdd || scan !== "idle"}
                 aria-label={scanButtonLabel(scan)}
                 aria-expanded={scannerOpen}
                 aria-controls={scannerOpen ? "barcode-scanner" : undefined}
@@ -340,20 +387,21 @@ export function GroceryBoard({
           </div>
         ) : null}
         <button type="submit" className={`${primary} sm:col-start-2 sm:row-start-1 sm:self-end`} disabled={fieldLocked}>
-          {pendingKey === "add" ? "Adding" : "Add"}
+          {pendingAdd ? "Adding" : "Add"}
         </button>
       </form>
 
       {message ? <p role="status">{message}</p> : null}
 
-      {items.length === 0 ? <p>Nothing on the list yet.</p> : null}
+      {optimisticItems.length === 0 ? <p>Nothing on the list yet.</p> : null}
 
-      {items.length > 0 ? (
+      {optimisticItems.length > 0 ? (
         <ul className="grid gap-2" aria-label="Open grocery list">
-          {items.map((item) => {
+          {optimisticItems.map((item) => {
             const who = groceryRequesterDisplay(item.requestedLabel);
             const editing = editingId === item.id;
             const confirmingDelete = confirmDeleteId === item.id;
+            const itemPending = pendingIds.has(item.id) || item.id.startsWith("optimistic:");
             return (
               <li
                 key={item.id}
@@ -366,14 +414,13 @@ export function GroceryBoard({
                     className="grid gap-2"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      void run(
-                        `rename-${item.id}`,
-                        async () => {
-                          const outcome = await renameGroceryItem(item.id, draft);
-                          if (outcome.ok) setEditingId(null);
-                          return outcome;
-                        },
+                      const nextName = draft;
+                      runItem(
+                        item.id,
+                        { type: "rename", id: item.id, name: nextName.trim() },
+                        () => renameGroceryItem(item.id, nextName),
                         "Saved.",
+                        () => setEditingId(null),
                       );
                     }}
                   >
@@ -385,16 +432,16 @@ export function GroceryBoard({
                         maxLength={GROCERY_NAME_MAX}
                         required
                         value={draft}
-                        disabled={pending}
+                        disabled={itemPending}
                         onChange={(event) => setDraft(event.target.value)}
                       />
                     </div>
                     <div className="flex flex-wrap justify-end gap-2">
-                      <button type="button" className={quiet} disabled={pending} onClick={() => setEditingId(null)}>
+                      <button type="button" className={quiet} disabled={itemPending} onClick={() => setEditingId(null)}>
                         Cancel
                       </button>
-                      <button type="submit" className={quiet} disabled={pending}>
-                        Save
+                      <button type="submit" className={quiet} disabled={itemPending}>
+                        {itemPending ? "Saving" : "Save"}
                       </button>
                     </div>
                   </form>
@@ -403,6 +450,7 @@ export function GroceryBoard({
                     <p className={item.held ? "text-muted" : undefined}>
                       <span className="font-semibold">{item.name}</span>
                       {item.held ? <span className="ml-2 text-sm font-semibold">Held</span> : null}
+                      {itemPending ? <span className="ml-2 text-sm">Saving</span> : null}
                       {who ? <span className="ml-2 text-sm">· {who}</span> : null}
                     </p>
                     {confirmingDelete ? (
@@ -411,7 +459,7 @@ export function GroceryBoard({
                         <button
                           type="button"
                           className={quiet}
-                          disabled={pending}
+                          disabled={itemPending}
                           onClick={() => setConfirmDeleteId(null)}
                         >
                           Keep
@@ -419,10 +467,10 @@ export function GroceryBoard({
                         <button
                           type="button"
                           className={quiet}
-                          disabled={pending}
+                          disabled={itemPending}
                           onClick={() => {
                             setConfirmDeleteId(null);
-                            void run(`delete-${item.id}`, () => deleteGroceryItem(item.id), "Removed.");
+                            runItem(item.id, { type: "delete", id: item.id }, () => deleteGroceryItem(item.id), "Removed.");
                           }}
                         >
                           Confirm delete
@@ -433,11 +481,12 @@ export function GroceryBoard({
                         <button
                           type="button"
                           className={quiet}
-                          disabled={pending}
+                          disabled={itemPending}
                           aria-label={item.held ? `Unhold ${item.name}` : `Hold ${item.name}`}
                           onClick={() => {
-                            void run(
-                              `held-${item.id}`,
+                            runItem(
+                              item.id,
+                              { type: "hold", id: item.id, held: !item.held },
                               () => (item.held ? unholdGroceryItem(item.id) : holdGroceryItem(item.id)),
                               item.held ? "Back on the list." : "Held.",
                             );
@@ -448,7 +497,7 @@ export function GroceryBoard({
                         <button
                           type="button"
                           className={quiet}
-                          disabled={pending}
+                          disabled={itemPending}
                           aria-label={`Edit ${item.name}`}
                           onClick={() => {
                             setEditingId(item.id);
@@ -462,7 +511,7 @@ export function GroceryBoard({
                         <button
                           type="button"
                           className={quiet}
-                          disabled={pending}
+                          disabled={itemPending}
                           aria-label={`Delete ${item.name}`}
                           onClick={() => {
                             setConfirmDeleteId(item.id);
@@ -481,7 +530,7 @@ export function GroceryBoard({
         </ul>
       ) : null}
 
-      {items.length > 0 ? (
+      {optimisticItems.length > 0 ? (
         <div className="grid gap-3">
           <p className="text-sm">
             Ordered closes this list. Items you did not hold stay as purchased. Held items move to the next list.
@@ -491,18 +540,18 @@ export function GroceryBoard({
               <p className="font-semibold">Mark this list as ordered?</p>
               <p className="text-sm">Held items move to the next list. Everything else stays as purchased.</p>
               <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" className={quiet} disabled={pending} onClick={() => setConfirmOrder(false)}>
+                <button type="button" className={quiet} disabled={pendingOrder} onClick={() => setConfirmOrder(false)}>
                   Cancel
                 </button>
                 <button
                   type="button"
                   className={orderedButton}
-                  disabled={pending}
+                  disabled={pendingOrder}
                   onClick={() => {
                     void markOrdered();
                   }}
                 >
-                  {pendingKey === "order" ? "Saving" : "Confirm ordered"}
+                  {pendingOrder ? "Saving" : "Confirm ordered"}
                 </button>
               </div>
             </div>
@@ -511,7 +560,7 @@ export function GroceryBoard({
               <button
                 type="button"
                 className={orderedButton}
-                disabled={pending}
+                disabled={pendingOrder}
                 onClick={() => setConfirmOrder(true)}
               >
                 Ordered
@@ -525,6 +574,23 @@ export function GroceryBoard({
 }
 
 const scanSlot = "sm:col-span-2 sm:col-start-1 sm:row-start-2";
+
+function applyGroceryChange(items: GroceryItem[], change: GroceryOptimistic): GroceryItem[] {
+  switch (change.type) {
+    case "add":
+      return [...items, change.item];
+    case "hold":
+      return items.map((item) => (item.id === change.id ? { ...item, held: change.held } : item));
+    case "rename":
+      return items.map((item) => (item.id === change.id ? { ...item, name: change.name } : item));
+    case "delete":
+      return items.filter((item) => item.id !== change.id);
+    default: {
+      const unreachable: never = change;
+      return unreachable;
+    }
+  }
+}
 
 function scanButtonText(scan: ScanPhase): string {
   switch (scan) {
