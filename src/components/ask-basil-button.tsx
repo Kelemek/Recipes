@@ -141,6 +141,12 @@ export function AskBasilButton() {
       lookAt(event.clientX, event.clientY);
     };
 
+    const onTouch = (event: TouchEvent) => {
+      const touch = event.touches[0] ?? event.changedTouches[0];
+      if (!touch) return;
+      lookAt(touch.clientX, touch.clientY);
+    };
+
     const onPointerDown = (event: PointerEvent) => {
       const node = buttonRef.current;
       if (node && typeof node.setPointerCapture === "function") {
@@ -151,10 +157,14 @@ export function AskBasilButton() {
 
     const button = buttonRef.current;
     window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("touchstart", onTouch, { passive: true });
+    window.addEventListener("touchmove", onTouch, { passive: true });
     button?.addEventListener("pointerdown", onPointerDown);
     return () => {
       alive = false;
       window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("touchstart", onTouch);
+      window.removeEventListener("touchmove", onTouch);
       button?.removeEventListener("pointerdown", onPointerDown);
       if (frame) window.cancelAnimationFrame(frame);
     };
