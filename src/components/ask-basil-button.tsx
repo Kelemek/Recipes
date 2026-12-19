@@ -12,7 +12,7 @@ const LEFT_EYE = { cx: 297.81, cy: 221.17, length: 116, width: 48 };
 const RIGHT_EYE = { cx: 395.73, cy: 194.58, length: 116, width: 43 };
 const EYE_MID_X = (LEFT_EYE.cx + RIGHT_EYE.cx) / 2;
 const EYE_MID_Y = (LEFT_EYE.cy + RIGHT_EYE.cy) / 2;
-const EYE_TRAVEL = 28;
+const EYE_TRAVEL = { left: 72, right: 28, up: 60, down: 28 };
 const EYE_LERP = 0.18;
 const EYE_SETTLE = 0.05;
 const BLINK_MS = 120;
@@ -24,22 +24,17 @@ type EyeOffset = { x: number; y: number };
 
 type EyePill = { cx: number; cy: number; length: number; width: number };
 
-export function clampEyeOffset(dx: number, dy: number, maxDistance: number): EyeOffset {
-  const length = Math.hypot(dx, dy);
-  if (length === 0) return { x: 0, y: 0 };
-  if (length <= maxDistance) return { x: dx, y: dy };
-  const scale = maxDistance / length;
-  return { x: dx * scale, y: dy * scale };
+export function clampEyeOffset(dx: number, dy: number): EyeOffset {
+  if (dx === 0 && dy === 0) return { x: 0, y: 0 };
+  const maxX = dx < 0 ? EYE_TRAVEL.left : EYE_TRAVEL.right;
+  const maxY = dy < 0 ? EYE_TRAVEL.up : EYE_TRAVEL.down;
+  const length = Math.hypot(dx / maxX, dy / maxY);
+  if (length <= 1) return { x: dx, y: dy };
+  return { x: dx / length, y: dy / length };
 }
 
-export function basilEyesFollowPointer({
-  pointerFine,
-  reducedMotion,
-}: {
-  pointerFine: boolean;
-  reducedMotion: boolean;
-}): boolean {
-  return pointerFine && !reducedMotion;
+export function basilEyesFollowPointer({ reducedMotion }: { reducedMotion: boolean }): boolean {
+  return !reducedMotion;
 }
 
 function mediaMatches(query: string): boolean {
@@ -48,19 +43,15 @@ function mediaMatches(query: string): boolean {
 
 function readEyesFollowPointer(): boolean {
   return basilEyesFollowPointer({
-    pointerFine: mediaMatches("(pointer: fine)"),
     reducedMotion: mediaMatches("(prefers-reduced-motion: reduce)"),
   });
 }
 
 function subscribeEyesFollowPointer(onStoreChange: () => void): () => void {
   if (typeof window.matchMedia !== "function") return () => undefined;
-  const fine = window.matchMedia("(pointer: fine)");
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-  fine.addEventListener("change", onStoreChange);
   reduce.addEventListener("change", onStoreChange);
   return () => {
-    fine.removeEventListener("change", onStoreChange);
     reduce.removeEventListener("change", onStoreChange);
   };
 }
@@ -131,13 +122,12 @@ export function AskBasilButton() {
       frame = window.requestAnimationFrame(tick);
     };
 
-    const onPointerMove = (event: PointerEvent) => {
+    const lookAt = (clientX: number, clientY: number) => {
       const box = buttonRef.current?.getBoundingClientRect();
       if (!box) return;
       targetRef.current = clampEyeOffset(
-        event.clientX - (box.left + box.width / 2),
-        event.clientY - (box.top + box.height / 2),
-        EYE_TRAVEL,
+        clientX - (box.left + box.width / 2),
+        clientY - (box.top + box.height / 2),
       );
       if (typeof window.requestAnimationFrame !== "function") {
         offsetRef.current = targetRef.current;
@@ -147,10 +137,25 @@ export function AskBasilButton() {
       if (!frame) frame = window.requestAnimationFrame(tick);
     };
 
+    const onPointerMove = (event: PointerEvent) => {
+      lookAt(event.clientX, event.clientY);
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      const node = buttonRef.current;
+      if (node && typeof node.setPointerCapture === "function") {
+        node.setPointerCapture(event.pointerId);
+      }
+      lookAt(event.clientX, event.clientY);
+    };
+
+    const button = buttonRef.current;
     window.addEventListener("pointermove", onPointerMove);
+    button?.addEventListener("pointerdown", onPointerDown);
     return () => {
       alive = false;
       window.removeEventListener("pointermove", onPointerMove);
+      button?.removeEventListener("pointerdown", onPointerDown);
       if (frame) window.cancelAnimationFrame(frame);
     };
   }, [follow]);
@@ -193,11 +198,10 @@ export function AskBasilButton() {
       <svg viewBox="0 0 512 512" aria-hidden className="h-full w-full overflow-visible drop-shadow-md">
         <defs>
           <clipPath id="ask-basil-silhouette">
-            <circle cx="256" cy="256" r="256" />
+            <path d={BASIL_BODY} />
           </clipPath>
         </defs>
         <g clipPath="url(#ask-basil-silhouette)">
-          <circle cx="256" cy="256" r="256" fill="#000" />
           <path d={BASIL_BODY} fill={BASIL_TEAL} />
           <g data-basil-eyes="" transform={`translate(${shownOffset.x} ${shownOffset.y})`}>
             <g

@@ -9,28 +9,11 @@ import {
   clampEyeOffset,
 } from "@/components/ask-basil-button";
 
-type MediaController = {
-  setFine: (matches: boolean) => void;
-  setReduced: (matches: boolean) => void;
-};
-
-function mockMatchMedia({
-  pointerFine,
-  reducedMotion,
-}: {
-  pointerFine: boolean;
-  reducedMotion: boolean;
-}): MediaController {
-  let fine = pointerFine;
-  let reduced = reducedMotion;
+function mockMatchMedia({ reducedMotion }: { reducedMotion: boolean }) {
   const listeners = new Map<string, Set<() => void>>();
 
   window.matchMedia = ((query: string) => {
-    const matches = query.includes("pointer: fine")
-      ? fine
-      : query.includes("prefers-reduced-motion")
-        ? reduced
-        : false;
+    const matches = query.includes("prefers-reduced-motion") ? reducedMotion : false;
     const queryListeners = listeners.get(query) ?? new Set();
     listeners.set(query, queryListeners);
     return {
@@ -52,15 +35,6 @@ function mockMatchMedia({
       dispatchEvent: () => false,
     };
   }) as unknown as typeof window.matchMedia;
-
-  return {
-    setFine: (matches) => {
-      fine = matches;
-    },
-    setReduced: (matches) => {
-      reduced = matches;
-    },
-  };
 }
 
 function installAnimationFrames() {
@@ -86,12 +60,16 @@ function installAnimationFrames() {
   };
 }
 
-function eyeGroup(link: HTMLElement): SVGGElement {
+function eyeGroup(link: HTMLElement): Element {
   const group = link.querySelector("[data-basil-eyes]");
-  if (!(group instanceof SVGGElement) && group?.namespaceURI !== "http://www.w3.org/2000/svg") {
-    throw new Error("missing eye group");
-  }
-  return group as SVGGElement;
+  if (!group) throw new Error("missing eye group");
+  return group;
+}
+
+function blinkGroup(link: HTMLElement): Element {
+  const group = eyeGroup(link).querySelector("g");
+  if (!group) throw new Error("missing blink group");
+  return group;
 }
 
 function mockButtonBox(link: HTMLElement) {
@@ -108,49 +86,69 @@ function mockButtonBox(link: HTMLElement) {
   });
 }
 
-async function movePointer(clientX: number, clientY: number) {
+async function movePointer(
+  clientX: number,
+  clientY: number,
+  {
+    pointerType = "mouse",
+    target = window,
+  }: {
+    pointerType?: string;
+    target?: EventTarget;
+  } = {},
+) {
   await act(async () => {
-    window.dispatchEvent(new PointerEvent("pointermove", { clientX, clientY }));
+    target.dispatchEvent(
+      new PointerEvent("pointermove", { clientX, clientY, pointerType, bubbles: true }),
+    );
   });
 }
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("clampEyeOffset", () => {
   test("returns the origin when the pointer is on the button center", () => {
-    expect(clampEyeOffset(0, 0, 14)).toEqual({ x: 0, y: 0 });
+    expect(clampEyeOffset(0, 0)).toEqual({ x: 0, y: 0 });
   });
 
   test("passes a short vector through unchanged", () => {
-    expect(clampEyeOffset(3, 4, 14)).toEqual({ x: 3, y: 4 });
+    expect(clampEyeOffset(3, 4)).toEqual({ x: 3, y: 4 });
   });
 
-  test("clamps a far vector to the max travel", () => {
-    expect(clampEyeOffset(30, 40, 10)).toEqual({ x: 6, y: 8 });
+  test("clamps a far right or down vector to the shorter travel", () => {
+    expect(clampEyeOffset(100, 0)).toEqual({ x: 28, y: 0 });
+    expect(clampEyeOffset(0, 100)).toEqual({ x: 0, y: 28 });
+  });
+
+  test("lets the eyes travel farther left and up than right and down", () => {
+    expect(clampEyeOffset(-100, 0)).toEqual({ x: -72, y: 0 });
+    expect(clampEyeOffset(0, -100)).toEqual({ x: 0, y: -60 });
+    const upLeft = clampEyeOffset(-100, -100);
+    expect(upLeft.x).toBeLessThan(-28);
+    expect(upLeft.y).toBeLessThan(-28);
+    expect(upLeft.x).toBeGreaterThanOrEqual(-72);
+    expect(upLeft.y).toBeGreaterThanOrEqual(-60);
   });
 });
 
 describe("basilEyesFollowPointer", () => {
-  test("follows a fine pointer when motion is allowed", () => {
-    expect(basilEyesFollowPointer({ pointerFine: true, reducedMotion: false })).toBe(true);
-  });
-
-  test("stays still for a coarse pointer", () => {
-    expect(basilEyesFollowPointer({ pointerFine: false, reducedMotion: false })).toBe(false);
+  test("follows when motion is allowed", () => {
+    expect(basilEyesFollowPointer({ reducedMotion: false })).toBe(true);
   });
 
   test("stays still when motion is reduced", () => {
-    expect(basilEyesFollowPointer({ pointerFine: true, reducedMotion: true })).toBe(false);
+    expect(basilEyesFollowPointer({ reducedMotion: true })).toBe(false);
   });
 });
 
 describe("AskBasilButton", () => {
   test("opens Basil in a new tab from a named avatar link", () => {
-    mockMatchMedia({ pointerFine: false, reducedMotion: false });
+    mockMatchMedia({ reducedMotion: false });
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
     expect(link.getAttribute("href")).toBe("https://x.ai/bot/agent/b176431e-4bf7-4fb9-9285-2db64f123118");
@@ -165,8 +163,8 @@ describe("AskBasilButton", () => {
     expect(link.querySelector("img")).toBeNull();
   });
 
-  test("clips the named link to Basil's silhouette without a circular frame", () => {
-    mockMatchMedia({ pointerFine: false, reducedMotion: false });
+  test("clips the named link to Basil's teal body without a black disc", () => {
+    mockMatchMedia({ reducedMotion: false });
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
     const classes = link.className.split(/\s+/);
@@ -175,39 +173,44 @@ describe("AskBasilButton", () => {
     expect(classes).not.toContain("bg-card");
     const avatar = link.querySelector("svg");
     expect(avatar).toBeTruthy();
+    expect(avatar?.querySelector("circle")).toBeNull();
     const clip = avatar?.querySelector("clipPath#ask-basil-silhouette");
     expect(clip).toBeTruthy();
-    const disc = clip?.querySelector("circle");
-    expect(disc?.getAttribute("cx")).toBe("256");
-    expect(disc?.getAttribute("cy")).toBe("256");
-    expect(disc?.getAttribute("r")).toBe("256");
+    const clipBody = clip?.querySelector("path");
+    const body = avatar?.querySelector("path");
+    expect(clipBody?.getAttribute("d")).toBeTruthy();
+    expect(clipBody?.getAttribute("d")).toBe(body?.getAttribute("d"));
     const clipped = avatar?.querySelector('[clip-path="url(#ask-basil-silhouette)"]');
     expect(clipped).toBeTruthy();
-    expect(clipped?.querySelector('circle[fill="#000"]')).toBeTruthy();
+    expect(clipped?.querySelector('circle[fill="#000"]')).toBeNull();
     expect(clipped?.querySelector("path")).toBeTruthy();
     expect(clipped?.querySelector("[data-basil-eyes]")).toBeTruthy();
   });
 
-  test("leaves the eyes at rest for a coarse pointer", async () => {
-    mockMatchMedia({ pointerFine: false, reducedMotion: false });
+  test("moves the eye group toward a coarse touch pointer", async () => {
+    mockMatchMedia({ reducedMotion: false });
     const frames = installAnimationFrames();
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
     mockButtonBox(link);
-    await movePointer(220, 128);
+    await movePointer(220, 128, { pointerType: "touch", target: link });
     await act(async () => {
       frames.flush();
     });
-    expect(eyeGroup(link).getAttribute("transform")).toBe("translate(0 0)");
+    const transform = eyeGroup(link).getAttribute("transform") ?? "";
+    expect(transform).not.toBe("translate(0 0)");
+    const moved = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(transform);
+    expect(Number(moved?.[1])).toBeGreaterThan(0);
+    expect(Number(moved?.[2])).toBe(0);
   });
 
   test("leaves the eyes at rest when motion is reduced", async () => {
-    mockMatchMedia({ pointerFine: true, reducedMotion: true });
+    mockMatchMedia({ reducedMotion: true });
     const frames = installAnimationFrames();
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
     mockButtonBox(link);
-    await movePointer(220, 128);
+    await movePointer(220, 128, { pointerType: "touch", target: link });
     await act(async () => {
       frames.flush();
     });
@@ -215,7 +218,7 @@ describe("AskBasilButton", () => {
   });
 
   test("moves the eye group toward a fine pointer", async () => {
-    mockMatchMedia({ pointerFine: true, reducedMotion: false });
+    mockMatchMedia({ reducedMotion: false });
     const frames = installAnimationFrames();
     render(<AskBasilButton />);
     const link = screen.getByRole("link", { name: "Ask Basil" });
@@ -229,5 +232,73 @@ describe("AskBasilButton", () => {
     const moved = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(transform);
     expect(Number(moved?.[1])).toBeGreaterThan(0);
     expect(Number(moved?.[2])).toBe(0);
+  });
+
+  test("looks farther left and up than right and down", async () => {
+    mockMatchMedia({ reducedMotion: false });
+    const frames = installAnimationFrames();
+    render(<AskBasilButton />);
+    const link = screen.getByRole("link", { name: "Ask Basil" });
+    mockButtonBox(link);
+
+    await movePointer(220, 128);
+    await act(async () => {
+      frames.flush();
+    });
+    const right = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(
+      eyeGroup(link).getAttribute("transform") ?? "",
+    );
+
+    await movePointer(36, 128);
+    await act(async () => {
+      frames.flush();
+    });
+    const left = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(
+      eyeGroup(link).getAttribute("transform") ?? "",
+    );
+
+    await movePointer(128, 220);
+    await act(async () => {
+      frames.flush();
+    });
+    const down = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(
+      eyeGroup(link).getAttribute("transform") ?? "",
+    );
+
+    await movePointer(128, 36);
+    await act(async () => {
+      frames.flush();
+    });
+    const up = /^translate\(([-\d.]+) ([-\d.]+)\)$/.exec(
+      eyeGroup(link).getAttribute("transform") ?? "",
+    );
+
+    expect(Math.abs(Number(left?.[1]))).toBeGreaterThan(Math.abs(Number(right?.[1])));
+    expect(Math.abs(Number(up?.[2]))).toBeGreaterThan(Math.abs(Number(down?.[2])));
+  });
+
+  test("blinks on a coarse pointer when motion is allowed", async () => {
+    mockMatchMedia({ reducedMotion: false });
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.useFakeTimers();
+    render(<AskBasilButton />);
+    const link = screen.getByRole("link", { name: "Ask Basil" });
+    expect(blinkGroup(link).getAttribute("transform")).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(blinkGroup(link).getAttribute("transform")).toContain("scale(1 0.08)");
+  });
+
+  test("does not blink when motion is reduced", async () => {
+    mockMatchMedia({ reducedMotion: true });
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.useFakeTimers();
+    render(<AskBasilButton />);
+    const link = screen.getByRole("link", { name: "Ask Basil" });
+    await act(async () => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(blinkGroup(link).getAttribute("transform")).toBeNull();
   });
 });
