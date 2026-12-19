@@ -123,6 +123,7 @@ describe("kitchen pages", () => {
     session.hasSession.mockResolvedValue(true);
     render(await KitchenLayout({ children: <p>kitchen</p> }));
     expect(screen.getByText("kitchen")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ask Basil" })).toBeTruthy();
   });
 
   test("sends a signed-in cook away from login", async () => {
@@ -131,6 +132,7 @@ describe("kitchen pages", () => {
     session.hasSession.mockResolvedValue(false);
     render(await LoginPage({ searchParams: Promise.resolve({ next: ["//evil"] }) }));
     expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Ask Basil" })).toBeNull();
   });
 
   test("shows recipes, an empty course, and a read error", async () => {
