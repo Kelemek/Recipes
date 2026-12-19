@@ -61,7 +61,8 @@ export const VOICE_LISTEN_TIMEOUT_MESSAGE =
   "Listening timed out. Try again, or use the keyboard microphone.";
 export const VOICE_TEARDOWN_WAIT_MS = 1000;
 export const VOICE_EARLY_END_MS = 500;
-export const VOICE_APPLE_PRIME_TIMEOUT_MS = 1000;
+export const VOICE_APPLE_PRIME_TIMEOUT_MS = 2500;
+export const VOICE_APPLE_PRIME_PHRASE = "OK";
 
 export function mapSpeechError(error: string): SpeechRecognitionErrorKind {
   switch (error) {
@@ -214,9 +215,9 @@ function speakSilentApplePrime(
     };
     globalThis.setTimeout(finish, VOICE_APPLE_PRIME_TIMEOUT_MS);
     try {
-      const utterance = new Utterance(" ");
-      utterance.volume = 0;
-      utterance.rate = 10;
+      const utterance = new Utterance(VOICE_APPLE_PRIME_PHRASE);
+      utterance.volume = 1;
+      utterance.rate = 1.2;
       utterance.lang = "en-US";
       utterance.onend = finish;
       utterance.onerror = finish;
@@ -228,7 +229,7 @@ function speakSilentApplePrime(
   });
 }
 
-/** Wake later Apple listens without speaking an audible prompt. */
+/** Wake later Apple listens with a short spoken phrase so capture can start again. */
 export function primeAppleSpeechCapture(win: Window = window): Promise<void> {
   if (!isAppleTouchBrowser(win) || !speechRecognitionHasStarted()) return Promise.resolve();
   const speechWindow = win as WindowWithSpeech;

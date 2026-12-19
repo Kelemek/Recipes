@@ -161,7 +161,7 @@ describe("apple speech priming", () => {
     ).toBe(false);
   });
 
-  test("wakes a later Apple listen without speaking", async () => {
+  test("wakes a later Apple listen with a short spoken phrase", async () => {
     const recognitionRef: { current: SpeechRecognitionLike | null } = { current: null };
     const Ctor = vi.fn(function Mock(this: SpeechRecognitionLike) {
       recognitionRef.current = this;
@@ -203,6 +203,6 @@ describe("apple speech priming", () => {
     } as unknown as Window;
 
     await primeAppleSpeechCapture(win);
-    expect(spoken).toEqual([{ text: " ", volume: 0 }]);
+    expect(spoken).toEqual([{ text: "OK", volume: 1 }]);
   });
 });
