@@ -164,4 +164,62 @@ describe("voice input on kitchen fields", () => {
     });
     expect(screen.getByLabelText("Item")).toHaveProperty("value", "");
   });
+
+  test("keeps recipe Filters on the search row while a voice status shows", async () => {
+    const user = userEvent.setup();
+    render(
+      <SearchForm
+        filters={{ query: "", course: null, cuisine: null, mainIngredient: null, hideMushrooms: true }}
+        action="/"
+        idPrefix="recipes"
+        choices={{ cuisines: [], mainIngredients: [] }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Search by voice" }));
+    const status = await screen.findByRole("status");
+    const input = screen.getByLabelText("Search recipes");
+    const filters = screen.getByRole("button", { name: "Filters" });
+    expect(sharedAncestor(input, filters).contains(status)).toBe(false);
+    expect(filters.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(filters.className).toContain("h-11");
+  });
+
+  test("keeps restaurant Filters and Clear on the search row while a voice status shows", async () => {
+    const user = userEvent.setup();
+    render(<RestaurantList restaurants={[]} initialQuery="Culver" />);
+    await user.click(screen.getByRole("button", { name: "Search by voice" }));
+    const status = await screen.findByRole("status");
+    const input = screen.getByLabelText("Search");
+    const filters = screen.getByRole("button", { name: "Filters" });
+    const clear = screen.getByRole("button", { name: "Clear" });
+    expect(sharedAncestor(input, filters).contains(status)).toBe(false);
+    expect(sharedAncestor(input, clear).contains(status)).toBe(false);
+    expect(filters.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(filters.className).toContain("h-11");
+    expect(clear.className).toContain("h-11");
+  });
+
+  test("keeps grocery Add on the item row while a voice status shows", async () => {
+    const user = userEvent.setup();
+    render(<GroceryBoard items={[]} suggestions={[]} />);
+    await user.click(screen.getByRole("button", { name: "Dictate item name" }));
+    const status = await screen.findByRole("status");
+    const input = screen.getByLabelText("Item");
+    const add = screen.getByRole("button", { name: "Add" });
+    const scan = screen.getByRole("button", { name: "Scan a barcode" });
+    expect(sharedAncestor(input, add).contains(status)).toBe(false);
+    expect(sharedAncestor(input, scan).contains(status)).toBe(false);
+    expect(add.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(add.className).toContain("min-h-11");
+    expect(scan.className).toContain("min-h-11");
+  });
 });
+
+function sharedAncestor(left: HTMLElement, right: HTMLElement): HTMLElement {
+  let node: HTMLElement | null = left.parentElement;
+  while (node) {
+    if (node.contains(right)) return node;
+    node = node.parentElement;
+  }
+  throw new Error("shared toolbar ancestor is missing");
+}

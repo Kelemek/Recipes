@@ -133,22 +133,22 @@ export function SearchForm({
         });
       }}
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <div className="min-w-0 flex-1">
-          <label htmlFor={`${idPrefix}-q`}>Search recipes</label>
-          <VoiceInputField
-            id={`${idPrefix}-q`}
-            name="q"
-            type="search"
-            value={query}
-            onChange={setQuery}
-          />
-        </div>
-        <FilterToggle
-          open={open}
-          count={count}
-          controls={`${idPrefix}-filters`}
-          onClick={() => setOpen((current) => !current)}
+      <div>
+        <label htmlFor={`${idPrefix}-q`}>Search recipes</label>
+        <VoiceInputField
+          id={`${idPrefix}-q`}
+          name="q"
+          type="search"
+          value={query}
+          onChange={setQuery}
+          toolbar={
+            <FilterToggle
+              open={open}
+              count={count}
+              controls={`${idPrefix}-filters`}
+              onClick={() => setOpen((current) => !current)}
+            />
+          }
         />
       </div>
       <div id={`${idPrefix}-filters`} className={open ? "grid gap-3 sm:grid-cols-2" : "hidden"}>

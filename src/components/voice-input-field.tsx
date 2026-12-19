@@ -13,6 +13,7 @@ export function VoiceInputField({
   className,
   micLabel = { idle: "Search by voice", active: "Stop recording" },
   trailing,
+  toolbar,
   inputRef,
   ...rest
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "disabled"> & {
@@ -21,6 +22,7 @@ export function VoiceInputField({
   disabled?: boolean;
   micLabel?: { idle: string; active: string };
   trailing?: ReactNode;
+  toolbar?: ReactNode;
   inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const { supported, phase, error, toggle, cancel } = useVoiceInput({
@@ -30,34 +32,45 @@ export function VoiceInputField({
   const recording = phase === "recording";
   const transcribing = phase === "transcribing";
 
+  const inputRow = (
+    <div className="flex min-w-0 items-stretch gap-2">
+      <input
+        ref={inputRef}
+        {...rest}
+        value={value}
+        disabled={disabled}
+        className={[className, "min-h-11 min-w-0 flex-1"].filter(Boolean).join(" ")}
+        onChange={(event) => {
+          cancel();
+          onChange(event.target.value);
+        }}
+      />
+      {supported ? (
+        <button
+          type="button"
+          className={`${micButtonClass} ${recording ? "border-tomato text-tomato" : ""}`}
+          disabled={disabled || transcribing}
+          aria-pressed={recording}
+          aria-label={recording ? micLabel.active : micLabel.idle}
+          onClick={toggle}
+        >
+          <MicIcon recording={recording} />
+        </button>
+      ) : null}
+      {trailing}
+    </div>
+  );
+
   return (
     <div className="grid min-w-0 gap-1">
-      <div className="flex min-w-0 items-stretch gap-2">
-        <input
-          ref={inputRef}
-          {...rest}
-          value={value}
-          disabled={disabled}
-          className={[className, "min-h-11 min-w-0 flex-1"].filter(Boolean).join(" ")}
-          onChange={(event) => {
-            cancel();
-            onChange(event.target.value);
-          }}
-        />
-        {supported ? (
-          <button
-            type="button"
-            className={`${micButtonClass} ${recording ? "border-tomato text-tomato" : ""}`}
-            disabled={disabled || transcribing}
-            aria-pressed={recording}
-            aria-label={recording ? micLabel.active : micLabel.idle}
-            onClick={toggle}
-          >
-            <MicIcon recording={recording} />
-          </button>
-        ) : null}
-        {trailing}
-      </div>
+      {toolbar ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+          <div className="min-w-0 flex-1">{inputRow}</div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">{toolbar}</div>
+        </div>
+      ) : (
+        inputRow
+      )}
       {transcribing ? (
         <p className="text-sm text-muted" role="status">
           Transcribing…
