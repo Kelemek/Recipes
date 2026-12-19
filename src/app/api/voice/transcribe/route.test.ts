@@ -112,6 +112,9 @@ describe("POST /api/voice/transcribe", () => {
     expect(body.get("format")).toBe("false");
     expect(keys.at(-1)).toBe("file");
     expect(body.get("model")).toBeNull();
+    const forwarded = body.get("file");
+    expect(forwarded).toBeInstanceOf(Blob);
+    expect(await (forwarded as Blob).text()).toBe("audio-bytes");
   });
 
   test("maps empty speech and upstream failure to clean errors", async () => {

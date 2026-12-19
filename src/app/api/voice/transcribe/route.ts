@@ -5,6 +5,7 @@ import {
   voiceInputMessage,
   voiceUploadFilename,
 } from "@/domain/voice-input";
+import { logKitchenError } from "@/server/kitchen-error";
 import { currentRequester } from "@/server/session";
 import { allowVoiceTranscribe } from "@/server/voice-rate-limit";
 
@@ -45,11 +46,13 @@ export async function POST(request: Request) {
     audio instanceof File && audio.name.trim() !== ""
       ? audio.name
       : voiceUploadFilename(audio.type);
+  const bytes = await audio.arrayBuffer();
+  const file = new Blob([bytes], { type: audio.type || "application/octet-stream" });
 
   const upstream = new FormData();
   upstream.append("language", "en");
   upstream.append("format", "false");
-  upstream.append("file", audio, filename);
+  upstream.append("file", file, filename);
 
   let xaiRes: Response;
   try {
@@ -60,7 +63,8 @@ export async function POST(request: Request) {
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });
-  } catch {
+  } catch (error) {
+    logKitchenError("voice transcribe", error);
     return jsonError(voiceInputMessage.failed, 502);
   }
 
@@ -70,11 +74,13 @@ export async function POST(request: Request) {
     try {
       payload = JSON.parse(raw) as unknown;
     } catch {
+      logKitchenError("voice transcribe", `upstream ${xaiRes.status} returned non-JSON`);
       return jsonError(voiceInputMessage.failed, 502);
     }
   }
 
   if (!xaiRes.ok) {
+    logKitchenError("voice transcribe", `upstream ${xaiRes.status}`);
     return jsonError(voiceInputMessage.failed, 502);
   }
 
