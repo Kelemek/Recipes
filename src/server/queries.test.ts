@@ -31,6 +31,7 @@ type QueryResult = {
 const state = vi.hoisted(() => ({
   queue: [] as QueryResult[],
   rpc: vi.fn(),
+  calls: [] as { method: string; args: unknown[] }[],
 }));
 
 function nextResult(): QueryResult {
@@ -40,9 +41,11 @@ function nextResult(): QueryResult {
 function query() {
   const result = nextResult();
   const builder: Record<string, unknown> = {};
-  const chain = () => builder;
-  for (const method of ["select", "eq", "gte", "lte", "order", "limit", "range", "ilike", "textSearch", "not"]) {
-    builder[method] = vi.fn(chain);
+  for (const method of ["select", "eq", "gte", "lte", "order", "limit", "range", "ilike", "regexIMatch", "textSearch", "not", "or"]) {
+    builder[method] = vi.fn((...args: unknown[]) => {
+      state.calls.push({ method, args });
+      return builder;
+    });
   }
   builder.maybeSingle = vi.fn(async () => result);
   builder.then = (resolve: (value: QueryResult) => unknown, reject: (reason: unknown) => unknown) =>
@@ -88,6 +91,7 @@ const restaurant = {
 
 beforeEach(() => {
   state.queue = [];
+  state.calls = [];
   state.rpc.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
@@ -121,6 +125,53 @@ describe("recipe reads", () => {
     );
     expect(page.total).toBe(1);
     expect(page.cards[0]?.title).toBe("Soup");
+  });
+
+  test("matches scrambled title tokens without a phrase pattern", async () => {
+    state.queue = [
+      { data: [], error: null },
+      { data: [], error: null },
+      { data: [], error: null },
+      { data: [card], error: null },
+    ];
+    await searchRecipeCards({
+      query: "cheese mac",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
+    const titleRegexes = state.calls
+      .filter((call) => call.method === "regexIMatch" && call.args[0] === "title")
+      .map((call) => call.args[1]);
+    expect(titleRegexes).toEqual([
+      "c['\u2018\u2019]?h['\u2018\u2019]?e['\u2018\u2019]?e['\u2018\u2019]?s['\u2018\u2019]?e",
+      "m['\u2018\u2019]?a['\u2018\u2019]?c",
+    ]);
+    expect(state.calls.some((call) => call.method === "ilike" && call.args[1] === "%cheese mac%")).toBe(false);
+
+    state.calls = [];
+    state.queue = [
+      { data: null, error: null, count: 1 },
+      { data: null, error: null, count: 0 },
+      { data: null, error: null, count: 0 },
+      { data: [card], error: null, count: null },
+    ];
+    await searchRecipePage(
+      { query: "cheese mac", course: null, cuisine: null, mainIngredient: null, hideMushrooms: true },
+      { page: 1, size: 24 },
+    );
+    expect(state.calls.some((call) => call.method === "regexIMatch" && call.args[0] === "title")).toBe(true);
+    expect(
+      state.calls.some(
+        (call) =>
+          call.method === "or" &&
+          typeof call.args[0] === "string" &&
+          call.args[0].includes("title.not.imatch.") &&
+          call.args[0].includes("c['\u2018\u2019]?h") &&
+          call.args[0].includes("m['\u2018\u2019]?a"),
+      ),
+    ).toBe(true);
   });
 
   test("loads a text page from title and web hits", async () => {

@@ -64,6 +64,7 @@ export type SearchPlan =
       websearch: string;
       prefix: string | null;
       titlePattern: string;
+      titleRegexes: readonly string[];
     } & SearchScope);
 
 type ParamValue = string | string[] | undefined;
@@ -117,10 +118,42 @@ function escapeLike(value: string): string {
   return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
 }
 
-function prefixQuery(raw: string): string | null {
-  const tokens = raw.toLowerCase().match(/[a-z0-9]+/g);
-  if (!tokens || tokens.length === 0) return null;
+const APOSTROPHES = /['\u2018\u2019]/g;
+
+function searchTokens(raw: string): string[] {
+  const tokens = raw.replace(APOSTROPHES, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  if (tokens.length > 1) return tokens.filter((token) => token !== "and");
+  return tokens;
+}
+
+function tokenTitleRegex(token: string): string {
+  return token.split("").join("['\u2018\u2019]?");
+}
+
+function prefixQuery(tokens: readonly string[]): string | null {
+  if (tokens.length === 0) return null;
   return tokens.map((token) => `${token}:*`).join(" & ");
+}
+
+function websearchQuery(tokens: readonly string[], raw: string): string {
+  if (tokens.length === 0) return raw;
+  const variants = new Set<string>([tokens.join(" ")]);
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === undefined || token.length < 4 || !token.startsWith("s")) continue;
+    const rewritten = [...tokens];
+    rewritten[index] = `s'${token.slice(1)}`;
+    variants.add(rewritten.join(" "));
+  }
+  return [...variants].join(" or ");
+}
+
+export function matchesSearchText(text: string, plan: Extract<SearchPlan, { kind: "search" }>): boolean {
+  if (plan.titleRegexes.length === 0) {
+    const needle = plan.raw.toLowerCase();
+    return needle !== "" && text.toLowerCase().includes(needle);
+  }
+  return plan.titleRegexes.every((pattern) => new RegExp(pattern, "i").test(text));
 }
 
 function scopeFromFilters(filters: SearchFilters): SearchScope {
@@ -136,12 +169,14 @@ export function planSearch(filters: SearchFilters): SearchPlan {
   const scope = scopeFromFilters(filters);
   const raw = filters.query.trim();
   if (raw === "") return { kind: "browse", ...scope };
+  const tokens = searchTokens(raw);
   return {
     kind: "search",
     raw,
-    websearch: raw,
-    prefix: prefixQuery(raw),
+    websearch: websearchQuery(tokens, raw),
+    prefix: prefixQuery(tokens),
     titlePattern: `%${escapeLike(raw)}%`,
+    titleRegexes: tokens.map(tokenTitleRegex),
     ...scope,
   };
 }
