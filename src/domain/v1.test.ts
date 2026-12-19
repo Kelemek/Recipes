@@ -227,6 +227,8 @@ describe("planSearch", () => {
     expect(ampQuery.kind).toBe("search");
     if (andQuery.kind !== "search" || ampQuery.kind !== "search") return;
     expect(andQuery.prefix).toBe(ampQuery.prefix);
+    expect(andQuery.titleRegexes).toEqual(ampQuery.titleRegexes);
+    expect(andQuery.websearch).toBe(ampQuery.websearch);
     expect(matchesSearchText("Macaroni & Cheese", andQuery)).toBe(true);
     expect(matchesSearchText("Macaroni and Cheese", ampQuery)).toBe(true);
 
@@ -237,9 +239,18 @@ describe("planSearch", () => {
       mainIngredient: null,
       hideMushrooms: true,
     });
+    const ordered = planSearch({
+      query: "mac cheese",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
     expect(scrambled.kind).toBe("search");
-    if (scrambled.kind !== "search") return;
+    expect(ordered.kind).toBe("search");
+    if (scrambled.kind !== "search" || ordered.kind !== "search") return;
     expect(scrambled.prefix).toBe("cheese:* & mac:*");
+    expect(ordered.prefix).toBe("mac:* & cheese:*");
     expect(scrambled.websearch).toBe("cheese mac");
     expect(matchesSearchText("Mac and Cheese", scrambled)).toBe(true);
     expect(matchesSearchText("Homemade Mac & Cheese", scrambled)).toBe(true);
@@ -257,6 +268,44 @@ describe("planSearch", () => {
     expect(smores.websearch).toBe("smores or s'mores");
     expect(matchesSearchText("Baked S'mores Doughnuts", smores)).toBe(true);
     expect(matchesSearchText("Baked S\u2019mores Doughnuts", smores)).toBe(true);
+
+    const smoresSoup = planSearch({
+      query: "smores soup",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
+    expect(smoresSoup.kind).toBe("search");
+    if (smoresSoup.kind !== "search") return;
+    expect(smoresSoup.websearch).toBe("smores soup or smores s'oup or s'mores soup or s'mores s'oup");
+
+    const onlyAnd = planSearch({
+      query: "and",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
+    expect(onlyAnd.kind).toBe("search");
+    if (onlyAnd.kind !== "search") return;
+    expect(onlyAnd.prefix).toBe("and:*");
+    expect(matchesSearchText("Mac and Cheese", onlyAnd)).toBe(true);
+
+    const punctuation = planSearch({
+      query: "%%%",
+      course: null,
+      cuisine: null,
+      mainIngredient: null,
+      hideMushrooms: true,
+    });
+    expect(punctuation.kind).toBe("search");
+    if (punctuation.kind !== "search") return;
+    expect(punctuation.prefix).toBeNull();
+    expect(punctuation.titleRegexes).toEqual([]);
+    expect(punctuation.titlePattern).toBe("%\\%\\%\\%%");
+    expect(matchesSearchText("Mac and Cheese", punctuation)).toBe(false);
+    expect(matchesSearchText("Sale 100%%% off", punctuation)).toBe(true);
   });
 });
 

@@ -135,17 +135,24 @@ function prefixQuery(tokens: readonly string[]): string | null {
   return tokens.map((token) => `${token}:*`).join(" & ");
 }
 
+function websearchForms(token: string): string[] {
+  if (token.length >= 4 && token.startsWith("s")) return [token, `s'${token.slice(1)}`];
+  return [token];
+}
+
 function websearchQuery(tokens: readonly string[], raw: string): string {
   if (tokens.length === 0) return raw;
-  const variants = new Set<string>([tokens.join(" ")]);
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index];
-    if (token === undefined || token.length < 4 || !token.startsWith("s")) continue;
-    const rewritten = [...tokens];
-    rewritten[index] = `s'${token.slice(1)}`;
-    variants.add(rewritten.join(" "));
+  let phrases: string[][] = [[]];
+  for (const token of tokens) {
+    const next: string[][] = [];
+    for (const phrase of phrases) {
+      for (const form of websearchForms(token)) {
+        next.push([...phrase, form]);
+      }
+    }
+    phrases = next;
   }
-  return [...variants].join(" or ");
+  return phrases.map((phrase) => phrase.join(" ")).join(" or ");
 }
 
 export function matchesSearchText(text: string, plan: Extract<SearchPlan, { kind: "search" }>): boolean {

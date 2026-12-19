@@ -239,11 +239,8 @@ function matchSearchText<Q extends TextQuery<Q>>(query: Q, column: "title" | "in
 
 function excludeTitleMatch<Q extends TextQuery<Q>>(query: Q, plan: TextPlan): Q {
   if (plan.titleRegexes.length === 0) return query.not("title", "ilike", plan.titlePattern);
-  if (plan.titleRegexes.length === 1) {
-    const pattern = plan.titleRegexes[0];
-    if (pattern === undefined) return query;
-    return query.not("title", "imatch", pattern);
-  }
+  const [first, ...rest] = plan.titleRegexes;
+  if (first !== undefined && rest.length === 0) return query.not("title", "imatch", first);
   return query.or(plan.titleRegexes.map((pattern) => `title.not.imatch."${pattern}"`).join(","));
 }
 
