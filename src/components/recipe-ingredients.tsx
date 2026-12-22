@@ -75,12 +75,12 @@ export function RecipeIngredients({
   }
 
   return (
-    <section>
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-2xl">Ingredients</h2>
+    <section className="w-full">
+      <div className="flex w-full items-center justify-between gap-3">
+        <h2 className="min-w-0 text-2xl">Ingredients</h2>
         <button
           type="button"
-          className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full bg-green/15 px-3 py-1 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-green/15 px-3 py-1 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
           onClick={openPanel}
         >
           {mode === "servings" ? <ServingsIcon /> : null}
@@ -88,8 +88,8 @@ export function RecipeIngredients({
         </button>
       </div>
       {banner ? (
-        <p className="mt-2 flex flex-wrap items-center gap-3 rounded-md bg-tomato/10 px-3 py-2 text-sm">
-          <span>
+        <p className="mt-2 flex w-full items-center justify-between gap-3 rounded-md bg-tomato/10 px-3 py-2 text-sm">
+          <span className="min-w-0">
             {applied.mode === "servings" ? (
               <>
                 scaled from <strong>{servings}</strong> → <strong>{applied.servings}</strong>
@@ -102,7 +102,7 @@ export function RecipeIngredients({
           </span>
           <button
             type="button"
-            className="ml-auto min-h-11 rounded-md border border-ink/20 px-3 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+            className="min-h-11 shrink-0 rounded-md border border-ink/20 px-3 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
             onClick={() => commit(defaultAppliedScale(servings))}
           >
             Reset
