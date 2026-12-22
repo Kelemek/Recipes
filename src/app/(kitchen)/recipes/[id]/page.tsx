@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { utcIsoDateMinusOne } from "@/domain/calendar";
 import { isUuid, type Nutrition, type RecipeDetail } from "@/domain/recipes";
+import { recipeSearchFromParams } from "@/domain/recipe-scale";
 import { AddToPlanForm } from "@/components/add-to-plan-form";
+import { RecipeIngredients } from "@/components/recipe-ingredients";
 import { RecipePhoto } from "@/components/recipe-photo";
 import { UpcomingMeals } from "@/components/upcoming-meals";
 import { getRecipe, listUpcomingMeals } from "@/server/queries";
@@ -17,11 +19,21 @@ const NUTRITION_LABELS: Record<keyof Nutrition, string> = {
   cholesterol: "Cholesterol",
 };
 
-export default async function RecipePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function RecipePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const fromDate = utcIsoDateMinusOne(new Date());
-  const [recipe, upcoming] = await Promise.all([getRecipe(id), listUpcomingMeals(id, fromDate)]);
+  const [recipe, upcoming, query] = await Promise.all([
+    getRecipe(id),
+    listUpcomingMeals(id, fromDate),
+    searchParams ?? Promise.resolve({}),
+  ]);
   if (!recipe) notFound();
   return (
     <article className="grid min-w-0 gap-6">
@@ -34,14 +46,11 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
         <SourceLine recipe={recipe} />
       </header>
       {recipe.ingredients.length > 0 ? (
-        <section>
-          <h2 className="text-2xl">Ingredients</h2>
-          <ul className="mt-2 list-disc pl-5">
-            {recipe.ingredients.map((line, index) => (
-              <li key={`${index}-${line}`}>{line}</li>
-            ))}
-          </ul>
-        </section>
+        <RecipeIngredients
+          ingredients={recipe.ingredients}
+          servings={recipe.servings}
+          initialSearch={recipeSearchFromParams(query)}
+        />
       ) : null}
       {recipe.directions.length > 0 ? (
         <section>

@@ -141,3 +141,21 @@ dialog {
 dialog::backdrop {
   background: var(--backdrop);
 }
+
+dialog.scale-recipe {
+  width: min(28rem, calc(100% - 2rem));
+}
+
+@media (max-width: 767px) {
+  dialog.scale-recipe {
+    position: fixed;
+    inset: auto 0 calc(8.5rem + env(safe-area-inset-bottom)) 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: min(85vh, calc(100dvh - 8.5rem - env(safe-area-inset-bottom)));
+    margin: 0;
+    overflow-y: auto;
+    border-radius: 0.75rem 0.75rem 0 0;
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
+}
