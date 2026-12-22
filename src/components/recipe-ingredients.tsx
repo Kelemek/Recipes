@@ -262,7 +262,7 @@ function ScalePanel({
           +
         </button>
       </div>
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {SCALE_PRESETS.map((preset) => {
           const selected = factor === preset;
           return (
@@ -270,7 +270,7 @@ function ScalePanel({
               key={preset}
               type="button"
               aria-pressed={selected}
-              className={`min-h-11 rounded-full px-4 py-1 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato ${
+              className={`min-h-11 w-full rounded-full px-4 py-1 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato ${
                 selected ? "bg-tomato text-on-accent" : "border border-ink/20"
               }`}
               onClick={() => choosePreset(preset)}
