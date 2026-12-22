@@ -211,21 +211,21 @@ function ScalePanel({
         }
       }}
     >
-      <div className="grid gap-3 sm:flex sm:items-start sm:justify-between">
-        <h2 id={titleId} className="text-2xl">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id={titleId} className="min-w-0 truncate text-lg sm:text-2xl">
           ⇅ Scale Recipe
         </h2>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 gap-2">
           <button
             type="button"
-            className="min-h-11 rounded-md border border-ink/20 px-3 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+            className="min-h-11 shrink-0 rounded-md border border-ink/20 px-3 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
             onClick={onClose}
           >
             ✕ Close
           </button>
           <button
             type="submit"
-            className="min-h-11 rounded-md bg-green px-3 py-1 text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+            className="min-h-11 shrink-0 rounded-md bg-green px-3 py-1 text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
           >
             ✓ Apply
           </button>
@@ -295,18 +295,25 @@ function normalizeDraft(servings: number | null, draft: AppliedScale): AppliedSc
 
 function ServingsIcon() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4">
-      <circle cx="9" cy="8" r="2.25" fill="none" stroke="currentColor" strokeWidth="1.75" />
-      <circle cx="15.5" cy="8.5" r="1.85" fill="none" stroke="currentColor" strokeWidth="1.75" />
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5">
+      <circle cx="9" cy="8" r="3.15" fill="none" stroke="currentColor" strokeWidth="1.75" />
       <path
-        d="M4.75 17.25c.4-2.3 2.2-3.5 4.25-3.5s3.85 1.2 4.25 3.5"
+        d="M3.4 19.4v-.85A4.7 4.7 0 0 1 8.1 13.85h1.8A4.7 4.7 0 0 1 14.6 18.55v.85"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16.15 5.05a3.05 3.05 0 0 1 0 5.9"
         fill="none"
         stroke="currentColor"
         strokeWidth="1.75"
         strokeLinecap="round"
       />
       <path
-        d="M13.4 13.9c1.55.15 2.85 1.15 3.35 2.85"
+        d="M16.35 13.95c2.15.28 3.85 1.85 4.25 4.15"
         fill="none"
         stroke="currentColor"
         strokeWidth="1.75"
