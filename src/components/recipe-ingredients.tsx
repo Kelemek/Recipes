@@ -88,7 +88,7 @@ export function RecipeIngredients({
         </button>
       </div>
       {banner ? (
-        <p className="mt-2 flex w-full items-center justify-between gap-3 rounded-md bg-tomato/10 px-3 py-2 text-sm">
+        <p className="mt-2 flex w-full items-center justify-between gap-3 rounded-md bg-tomato/10 px-3 py-2 text-base">
           <span className="min-w-0">
             {applied.mode === "servings" ? (
               <>
