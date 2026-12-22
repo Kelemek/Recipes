@@ -80,7 +80,7 @@ export function RecipeIngredients({
         <h2 className="text-2xl">Ingredients</h2>
         <button
           type="button"
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-green/15 px-3 py-1 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+          className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full bg-green/15 px-3 py-1 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
           onClick={openPanel}
         >
           {mode === "servings" ? <ServingsIcon /> : null}
@@ -102,7 +102,7 @@ export function RecipeIngredients({
           </span>
           <button
             type="button"
-            className="min-h-11 rounded-md border border-ink/20 px-3 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+            className="ml-auto min-h-11 rounded-md border border-ink/20 px-3 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
             onClick={() => commit(defaultAppliedScale(servings))}
           >
             Reset
