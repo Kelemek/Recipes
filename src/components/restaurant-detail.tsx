@@ -13,6 +13,7 @@ import {
   type RestaurantDraft,
 } from "@/components/restaurant-form";
 import { RestaurantMenuLink } from "@/components/restaurant-menu-link";
+import { blurActiveElement } from "@/lib/ios-viewport";
 
 const orderedButton =
   "rounded-md bg-tomato px-4 py-2 text-on-accent disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
@@ -139,6 +140,7 @@ export function RestaurantDetail({
               className={quietButton}
               disabled={busy}
               onClick={() => {
+                blurActiveElement();
                 setEditor(null);
                 setMessage(null);
               }}

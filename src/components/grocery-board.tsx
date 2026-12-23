@@ -31,6 +31,7 @@ import {
 } from "@/server/actions";
 import { VoiceInputField } from "@/components/voice-input-field";
 import { cancelVoiceSession } from "@/components/voice-recorder";
+import { blurActiveElement } from "@/lib/ios-viewport";
 
 const BarcodeScanner = dynamic(
   () => import("@/components/barcode-scanner").then((mod) => mod.BarcodeScanner),
@@ -437,7 +438,15 @@ export function GroceryBoard({
                       />
                     </div>
                     <div className="flex flex-wrap justify-end gap-2">
-                      <button type="button" className={quiet} disabled={itemPending} onClick={() => setEditingId(null)}>
+                      <button
+                        type="button"
+                        className={quiet}
+                        disabled={itemPending}
+                        onClick={() => {
+                          blurActiveElement();
+                          setEditingId(null);
+                        }}
+                      >
                         Cancel
                       </button>
                       <button type="submit" className={quiet} disabled={itemPending}>

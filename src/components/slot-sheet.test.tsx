@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SlotSheet } from "@/components/slot-sheet";
@@ -217,5 +217,35 @@ describe("SlotSheet search", () => {
       },
     });
     await waitFor(() => expect(screen.getByRole("button", { name: "Save note" })).toHaveProperty("disabled", false));
+  });
+
+  test("blurs the focused field before closing the sheet", () => {
+    render(
+      <SlotSheet
+        slot={{ planDate: "2026-12-18", mealType: "dinner" }}
+        entries={[]}
+        filters={filters}
+        onClose={() => undefined}
+      />,
+    );
+    const input = screen.getByLabelText("Find a recipe");
+    input.focus();
+    const order: string[] = [];
+    const blur = input.blur.bind(input);
+    input.blur = () => {
+      order.push("blur");
+      blur();
+    };
+    const dialog = document.getElementById("slot-sheet");
+    expect(dialog).toBeInstanceOf(HTMLDialogElement);
+    if (!(dialog instanceof HTMLDialogElement)) return;
+    const close = dialog.close.bind(dialog);
+    dialog.close = () => {
+      order.push("close");
+      close();
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(order[0]).toBe("blur");
+    expect(order).toContain("close");
   });
 });
