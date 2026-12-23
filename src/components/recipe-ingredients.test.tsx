@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { RecipeIngredients } from "@/components/recipe-ingredients";
@@ -129,5 +129,31 @@ describe("RecipeIngredients", () => {
     window.history.replaceState({}, "", "/recipes/soup?servings=8");
     window.dispatchEvent(new PopStateEvent("popstate"));
     await waitFor(() => expect(screen.getByRole("button", { name: "Serving 8" })).toBeTruthy());
+  });
+
+  test("blurs the servings field before closing the scale dialog", async () => {
+    const user = userEvent.setup();
+    render(<RecipeIngredients ingredients={ingredients} servings={4} initialSearch="" />);
+    await user.click(screen.getByRole("button", { name: "Serving 4" }));
+    const input = screen.getByLabelText("Servings");
+    input.focus();
+    const order: string[] = [];
+    const blur = input.blur.bind(input);
+    input.blur = () => {
+      order.push("blur");
+      blur();
+    };
+    const dialog = input.closest("dialog");
+    expect(dialog).toBeInstanceOf(HTMLDialogElement);
+    if (!(dialog instanceof HTMLDialogElement)) return;
+    const close = dialog.close.bind(dialog);
+    dialog.close = () => {
+      order.push("close");
+      close();
+    };
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(order[0]).toBe("blur");
+    expect(order).toContain("close");
+    expect(dialog.open).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AskBasilButton } from "@/components/ask-basil-button";
+import { IosViewportRecovery } from "@/components/ios-viewport-recovery";
 import { hasSession } from "@/server/session";
 
 export default async function KitchenLayout({ children }: { children: React.ReactNode }) {
@@ -8,6 +9,7 @@ export default async function KitchenLayout({ children }: { children: React.Reac
   return (
     <>
       {children}
+      <IosViewportRecovery />
       <AskBasilButton />
     </>
   );

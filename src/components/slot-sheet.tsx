@@ -7,6 +7,7 @@ import { isMealType, planFailure, type MealEntry, type MealType, type PlanResult
 import type { RecipeCard } from "@/domain/recipes";
 import type { SearchFilters } from "@/domain/search";
 import { VoiceInputField } from "@/components/voice-input-field";
+import { blurActiveElement, closeDialogAfterBlur } from "@/lib/ios-viewport";
 import { editEntry, moveEntry, placeNote, placeRecipe, removeEntry, searchRecipes } from "@/server/actions";
 
 export function SlotSheet({
@@ -24,11 +25,19 @@ export function SlotSheet({
     const dialog = document.getElementById("slot-sheet");
     if (!(dialog instanceof HTMLDialogElement)) return;
     if (slot && !dialog.open) dialog.showModal();
-    if (!slot && dialog.open) dialog.close();
+    if (!slot && dialog.open) closeDialogAfterBlur(dialog);
   }, [slot]);
 
   return (
-    <dialog id="slot-sheet" aria-labelledby="slot-sheet-title" className="max-h-[85vh] overflow-y-auto" onClose={onClose}>
+    <dialog
+      id="slot-sheet"
+      aria-labelledby="slot-sheet-title"
+      className="max-h-[85vh] overflow-y-auto"
+      onClose={onClose}
+      onCancel={() => {
+        blurActiveElement();
+      }}
+    >
       {slot ? (
         <SheetBody
           key={`${slot.planDate}:${slot.mealType}`}
@@ -44,7 +53,7 @@ export function SlotSheet({
 
 function closeSheet() {
   const dialog = document.getElementById("slot-sheet");
-  if (dialog instanceof HTMLDialogElement) dialog.close();
+  if (dialog instanceof HTMLDialogElement) closeDialogAfterBlur(dialog);
 }
 
 function SheetBody({

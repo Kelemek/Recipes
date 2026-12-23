@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { blurActiveElement } from "@/lib/ios-viewport";
 import {
   DEFAULT_ORDER_MEMBERS,
   RESTAURANT_CUISINE_MAX,
@@ -99,7 +100,15 @@ export function RestaurantForm({
       {mode === "create" ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl">{heading}</h1>
-          <button type="button" className={quietButton} disabled={pending} onClick={onCancel}>
+          <button
+            type="button"
+            className={quietButton}
+            disabled={pending}
+            onClick={() => {
+              blurActiveElement();
+              onCancel();
+            }}
+          >
             Cancel
           </button>
         </div>

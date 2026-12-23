@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { blurActiveElement, closeDialogAfterBlur } from "@/lib/ios-viewport";
 import {
   MULTIPLIER_STEP,
   SCALE_PRESETS,
@@ -45,7 +46,7 @@ export function RecipeIngredients({
     const dialog = dialogRef.current;
     if (!(dialog instanceof HTMLDialogElement)) return;
     if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
+    if (!open && dialog.open) closeDialogAfterBlur(dialog);
   }, [open]);
 
   useEffect(() => {
@@ -57,6 +58,7 @@ export function RecipeIngredients({
   }, [servings]);
 
   function commit(next: AppliedScale) {
+    blurActiveElement();
     setApplied(next);
     setDraft(next);
     setOpen(false);
@@ -70,6 +72,7 @@ export function RecipeIngredients({
   }
 
   function closePanel() {
+    blurActiveElement();
     setDraft(applied);
     setOpen(false);
   }
