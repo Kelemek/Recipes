@@ -1,7 +1,3 @@
--- Per-user kitchen preferences. Week start defaults to Monday, matching the
--- current meal-plan grid. Reads are limited to the signed-in member's row.
--- Writes go through set_week_starts_on.
-
 create table if not exists public.kitchen_preferences (
   user_id uuid primary key references public.kitchen_members (user_id) on delete cascade,
   week_starts_on text not null default 'monday'
