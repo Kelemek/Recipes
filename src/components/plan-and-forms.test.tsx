@@ -114,6 +114,56 @@ describe("plan board and meal form", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
+  test("keeps a long meal title inside the day column", () => {
+    const title = "Slow cooker chicken tortilla soup with extra toppings";
+    render(
+      <PlanBoard
+        anchor="2026-12-20"
+        view="week"
+        weeks={[["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]]}
+        entries={[
+          {
+            id: MEAL_ID,
+            planDate: "2026-12-20",
+            mealType: "dinner",
+            recipeId: RECIPE_ID,
+            title,
+            notes: "",
+            sortOrder: 0,
+          },
+        ]}
+        tray={[]}
+        searched={false}
+        filters={filters}
+      />,
+    );
+    const day = screen.getByRole("heading", { name: "Sunday, December 20" }).closest("section");
+    const slot = screen.getByRole("button", { name: "Open Sunday, December 20 Dinner" }).parentElement?.parentElement;
+    const item = screen.getByRole("link", { name: title }).closest("li");
+    const card = screen.getByRole("link", { name: title }).closest("div.grid");
+    const handleRow = screen.getByRole("button", { name: `Drag ${title}` }).parentElement;
+    expect(day?.className).toContain("min-w-0");
+    expect(day?.className).toContain("max-w-full");
+    expect(day?.className).toContain("overflow-hidden");
+    expect(slot?.className).toContain("min-w-0");
+    expect(slot?.className).toContain("max-w-full");
+    expect(slot?.className).toContain("overflow-hidden");
+    expect(item?.className).toContain("min-w-0");
+    expect(item?.className).toContain("max-w-full");
+    expect(item?.className).toContain("overflow-hidden");
+    expect(item?.parentElement?.className).toContain("min-w-0");
+    expect(item?.parentElement?.className).toContain("max-w-full");
+    expect(item?.parentElement?.className).toContain("overflow-hidden");
+    expect(card?.className).toContain("min-w-0");
+    expect(card?.className).toContain("max-w-full");
+    expect(card?.className).toContain("overflow-hidden");
+    expect(handleRow?.className).toContain("min-w-0");
+    expect(handleRow?.className).toContain("max-w-full");
+    expect(handleRow?.className).toContain("overflow-hidden");
+    expect(screen.getByRole("link", { name: title }).className).toContain("truncate");
+    expect(screen.getByRole("button", { name: `Drag ${title}` }).className).toContain("shrink-0");
+  });
+
   test("shows a searched empty tray and the full-search cap", async () => {
     const tray = Array.from({ length: 48 }, (_, index) => ({
       id: `7b0e6b4a-6d2e-4d1a-9c1a-${String(index).padStart(12, "0")}`,

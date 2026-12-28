@@ -175,11 +175,15 @@ export function PlanBoard({
             ))}
           </div>
         ) : null}
-        <div className="grid gap-3">
+        <div className="grid min-w-0 gap-3">
           {weeks.map((week) => (
             <div
               key={week.join("-")}
-              className={view === "month" ? "grid grid-cols-1 gap-2 sm:grid-cols-7 sm:gap-1" : "grid gap-3 lg:grid-cols-7"}
+              className={
+                view === "month"
+                  ? "grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-7 sm:gap-1"
+                  : "grid min-w-0 gap-3 lg:grid-cols-7"
+              }
             >
               {week.map((iso) => (
                 <DayColumn
@@ -222,9 +226,9 @@ function DayColumn({
   const day = Number(iso.slice(8, 10));
   return (
     <section
-      className={`min-w-0 rounded-lg border border-ink/10 bg-card/70 p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}
+      className={`min-w-0 max-w-full overflow-hidden rounded-lg border border-ink/10 bg-card/70 p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}
     >
-      <h3 className={view === "week" ? "text-lg" : "text-sm"}>
+      <h3 className={`min-w-0 truncate ${view === "week" ? "text-lg" : "text-sm"}`}>
         {view === "week" ? longDate(iso) : `${longDate(iso).split(",")[0]} ${day}`}
       </h3>
       <MealSlot date={iso} mealType="lunch" entries={entries} onOpen={onOpen} compact={view === "month"} />
@@ -252,21 +256,24 @@ function MealSlot({
     .sort((a, b) => a.sortOrder - b.sortOrder);
   const label = mealType === "lunch" ? "Lunch" : "Dinner";
   return (
-    <div ref={droppable.setNodeRef} className={`mt-2 min-h-16 min-w-0 rounded-md p-1 ${droppable.isOver ? "bg-green/15" : "bg-paper"}`}>
-      <div className="mb-1 flex items-center justify-between gap-1">
-        <p className="text-xs font-semibold uppercase tracking-wide">{label}</p>
+    <div
+      ref={droppable.setNodeRef}
+      className={`mt-2 min-h-16 min-w-0 max-w-full overflow-hidden rounded-md p-1 ${droppable.isOver ? "bg-green/15" : "bg-paper"}`}
+    >
+      <div className="mb-1 flex min-w-0 flex-wrap items-center justify-between gap-1">
+        <p className="min-w-0 truncate text-xs font-semibold uppercase tracking-wide">{label}</p>
         <button
           type="button"
-          className="min-h-11 text-sm text-tomato underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+          className="min-h-11 max-w-full text-sm text-tomato underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
           aria-label={`Open ${longDate(date)} ${label}`}
           onClick={() => onOpen(date, mealType)}
         >
           {compact ? "Open" : `Open ${label}`}
         </button>
       </div>
-      <ul className="grid gap-1">
+      <ul className="grid min-w-0 max-w-full gap-1 overflow-hidden">
         {slotEntries.map((entry) => (
-          <li key={entry.id}>
+          <li key={entry.id} className="min-w-0 max-w-full overflow-hidden">
             <PlanChip entry={entry} onOpen={() => onOpen(date, mealType)} />
           </li>
         ))}
@@ -281,12 +288,12 @@ function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
     <div
       ref={draggable.setNodeRef}
       style={dragSourceStyle(draggable.isDragging)}
-      className="grid min-w-0 gap-1 rounded bg-card px-2 py-1 text-sm"
+      className="grid min-w-0 max-w-full gap-1 overflow-hidden rounded bg-card px-2 py-1 text-sm"
     >
-      <div className="flex items-start gap-2">
+      <div className="flex min-w-0 max-w-full items-start gap-2 overflow-hidden">
         <button
           type="button"
-          className={dragHandleClass}
+          className={`${dragHandleClass} shrink-0`}
           aria-label={`Drag ${entry.title}`}
           {...draggable.listeners}
           {...draggable.attributes}
@@ -296,14 +303,16 @@ function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
         {entry.recipeId ? (
           <Link
             href={`/recipes/${entry.recipeId}`}
-            className="min-w-0 flex-1 text-left hover:text-tomato focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+            className="min-w-0 flex-1 truncate text-left hover:text-tomato focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+            title={entry.title}
           >
             {entry.title}
           </Link>
         ) : (
           <button
             type="button"
-            className="min-w-0 flex-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+            className="min-w-0 flex-1 truncate text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+            title={entry.title}
             onClick={onOpen}
           >
             {entry.title}
@@ -314,7 +323,7 @@ function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
         <RemoveMealButton
           id={entry.id}
           title={entry.title}
-          className="justify-self-start text-xs text-tomato underline disabled:opacity-60"
+          className="max-w-full justify-self-start truncate text-xs text-tomato underline disabled:opacity-60"
         />
       )}
     </div>
