@@ -290,43 +290,51 @@ function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
       style={dragSourceStyle(draggable.isDragging)}
       className="grid min-w-0 max-w-full gap-1 overflow-hidden rounded bg-card px-2 py-1 text-sm"
     >
-      <div className="flex min-w-0 max-w-full items-start gap-2 overflow-hidden">
+      <button
+        type="button"
+        className={`${dragHandleClass} w-full max-w-full`}
+        aria-label={`Drag ${entry.title}`}
+        {...draggable.listeners}
+        {...draggable.attributes}
+      >
+        Drag
+      </button>
+      {entry.recipeId ? (
+        <Link
+          href={`/recipes/${entry.recipeId}`}
+          className="min-w-0 max-w-full whitespace-normal break-words text-left hover:text-tomato focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+        >
+          <PlanChipTitle title={entry.title} />
+        </Link>
+      ) : (
         <button
           type="button"
-          className={`${dragHandleClass} shrink-0`}
-          aria-label={`Drag ${entry.title}`}
-          {...draggable.listeners}
-          {...draggable.attributes}
+          className="min-w-0 max-w-full whitespace-normal break-words text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+          onClick={onOpen}
         >
-          Drag
+          <PlanChipTitle title={entry.title} />
         </button>
-        {entry.recipeId ? (
-          <Link
-            href={`/recipes/${entry.recipeId}`}
-            className="min-w-0 flex-1 truncate text-left hover:text-tomato focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
-            title={entry.title}
-          >
-            {entry.title}
-          </Link>
-        ) : (
-          <button
-            type="button"
-            className="min-w-0 flex-1 truncate text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
-            title={entry.title}
-            onClick={onOpen}
-          >
-            {entry.title}
-          </button>
-        )}
-      </div>
+      )}
       {entry.id.startsWith("optimistic:") ? null : (
         <RemoveMealButton
           id={entry.id}
           title={entry.title}
-          className="max-w-full justify-self-start truncate text-xs text-tomato underline disabled:opacity-60"
+          className="max-w-full justify-self-start text-xs text-tomato underline disabled:opacity-60"
         />
       )}
     </div>
+  );
+}
+
+function PlanChipTitle({ title }: { title: string }) {
+  return title.split(/(\s+)/).map((part, index) =>
+    part.trim() === "" ? (
+      part
+    ) : (
+      <span key={`${index}-${part}`} className="inline-block max-w-full truncate align-bottom">
+        {part}
+      </span>
+    ),
   );
 }
 

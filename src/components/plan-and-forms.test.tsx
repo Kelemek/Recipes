@@ -154,14 +154,34 @@ describe("plan board and meal form", () => {
     expect(item?.parentElement?.className).toContain("min-w-0");
     expect(item?.parentElement?.className).toContain("max-w-full");
     expect(item?.parentElement?.className).toContain("overflow-hidden");
+    const drag = screen.getByRole("button", { name: `Drag ${title}` });
+    const titleLink = screen.getByRole("link", { name: title });
+    const remove = screen.getByRole("button", { name: `Remove ${title} from the plan` });
     expect(card?.className).toContain("min-w-0");
     expect(card?.className).toContain("max-w-full");
     expect(card?.className).toContain("overflow-hidden");
-    expect(handleRow?.className).toContain("min-w-0");
-    expect(handleRow?.className).toContain("max-w-full");
-    expect(handleRow?.className).toContain("overflow-hidden");
-    expect(screen.getByRole("link", { name: title }).className).toContain("truncate");
-    expect(screen.getByRole("button", { name: `Drag ${title}` }).className).toContain("shrink-0");
+    expect(drag.parentElement).toBe(card);
+    expect(titleLink.parentElement).toBe(card);
+    expect(remove.parentElement?.parentElement).toBe(card);
+    expect(drag.compareDocumentPosition(titleLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(titleLink.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(drag.className).toContain("w-full");
+    expect(drag.className).toContain("max-w-full");
+    expect(titleLink.className).not.toContain("truncate");
+    expect(titleLink.className).not.toContain("line-clamp");
+    expect(titleLink.className).toContain("break-words");
+    expect(titleLink.className).toContain("whitespace-normal");
+    expect(titleLink.className).toContain("min-w-0");
+    expect(titleLink.className).toContain("max-w-full");
+    expect(titleLink.textContent).toBe(title);
+    const words = titleLink.querySelectorAll("span");
+    expect(words.length).toBe(title.split(/\s+/).length);
+    for (const word of words) {
+      expect(word.className).toContain("inline-block");
+      expect(word.className).toContain("max-w-full");
+      expect(word.className).toContain("truncate");
+    }
+    expect(handleRow).toBe(card);
   });
 
   test("shows a searched empty tray and the full-search cap", async () => {
