@@ -5,6 +5,7 @@ import {
   getOpenGroceryList,
   getRecipe,
   getRestaurant,
+  getWeekStartsOn,
   listGroceryItems,
   listGrocerySuggestions,
   listMeals,
@@ -260,6 +261,19 @@ describe("recipe reads", () => {
 });
 
 describe("meal, grocery, and restaurant reads", () => {
+  test("reads the signed-in week start and defaults a missing row to Monday", async () => {
+    state.queue = [{ data: null, error: null }];
+    expect(await getWeekStartsOn()).toBe("monday");
+    state.queue = [{ data: { week_starts_on: "sunday" }, error: null }];
+    expect(await getWeekStartsOn()).toBe("sunday");
+    state.queue = [{ data: { week_starts_on: "friday" }, error: null }];
+    expect(await getWeekStartsOn()).toBe("monday");
+    state.queue = [{ data: null, error: { message: "db" } }];
+    await expect(getWeekStartsOn()).rejects.toThrow(KITCHEN_READ_ERROR);
+    state.queue = [{ data: ["bad"], error: null }];
+    await expect(getWeekStartsOn()).rejects.toThrow(KITCHEN_READ_ERROR);
+  });
+
   test("lists meals and returns null for a bad meal id", async () => {
     state.queue = [{ data: [meal], error: null }];
     expect(await listMeals("2026-12-14", "2026-12-20")).toHaveLength(1);

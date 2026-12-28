@@ -3,8 +3,8 @@
 Family recipe search and drag-and-drop meal planner at `https://recipes.romans8.net`.
 
 - **Stack:** Next.js (App Router, TypeScript, Tailwind CSS) + Supabase (`Recipe/Resume/Portfolio`, ref `jlfafedgfvkkbwcxfkdh`) + Vercel (`recipes.romans8.net`). Node 24 or newer.
-- **Auth:** Invite-only Supabase Auth. Sign in with the 6-digit email code. The server writes the session cookie as httpOnly for 400 days, and each visit renews it. There is no password, password reset, or signup screen. Kitchen access also requires a row in `public.kitchen_members`. **Settings** holds the theme and sign out. Desktop shows it in the top nav. The phone has no top header; Settings is the last bottom tab. Theme is System, Paper, or Night. System follows the device. Paper and Night stay in this browser.
-- **Data:** `public.recipes` (read-only in the app), `public.meal_plan_entries` (Lunch and Dinner), `public.grocery_lists` / `public.grocery_list_items` (one shared grocery list), `public.restaurants` / `public.restaurant_orders` (shared usual orders), and `public.kitchen_members` (who may use this kitchen on the shared Auth project), plus recipe photos in public Supabase Storage bucket `recipe-photos` proxied at `/photos/:path*`.
+- **Auth:** Invite-only Supabase Auth. Sign in with the 6-digit email code. The server writes the session cookie as httpOnly for 400 days, and each visit renews it. There is no password, password reset, or signup screen. Kitchen access also requires a row in `public.kitchen_members`. **Settings** holds the theme, the week start, and sign out. Desktop shows it in the top nav. The phone has no top header; Settings is the last bottom tab. Theme is System, Paper, or Night. System follows the device. Paper and Night stay in this browser. Week starts on Monday or Sunday and is saved per signed-in cook. A cook with no saved choice gets Monday.
+- **Data:** `public.recipes` (read-only in the app), `public.meal_plan_entries` (Lunch and Dinner), `public.grocery_lists` / `public.grocery_list_items` (one shared grocery list), `public.restaurants` / `public.restaurant_orders` (shared usual orders), `public.kitchen_members` (who may use this kitchen on the shared Auth project), and `public.kitchen_preferences` (per-user week start), plus recipe photos in public Supabase Storage bucket `recipe-photos` proxied at `/photos/:path*`.
 
 Recipe photos are served from this app at `/photos/...`. The photo route fetches the public `recipe-photos` object and caches it for a year, so a page can use the stored photo path as an image address.
 
@@ -14,7 +14,7 @@ Recipe photos are served from this app at `/photos/...`. The photo route fetches
 
 ## Meal plan
 
-`/plan` shows the week or the month. On a phone the month stacks each day. Drag a recipe or a meal from its Drag handle. Open a slot to add a recipe, write a note, or move a meal to another date. **On the plan** on a recipe page uses the local calendar date.
+`/plan` shows the week or the month. The week and the month grid start on the cook's saved week start, Monday unless Settings says Sunday. On a phone the month stacks each day. Drag a recipe or a meal from its Drag handle. Open a slot to add a recipe, write a note, or move a meal to another date. **On the plan** on a recipe page uses the local calendar date.
 
 ## Grocery list
 
@@ -57,6 +57,8 @@ Apply these files, in this order, on `jlfafedgfvkkbwcxfkdh` after merge. They to
 9. `supabase/migrations/20261219040000_meal_plan_writes.sql`
 10. `supabase/migrations/20261219050000_grocery_restaurant_rpc_hardening.sql`
 11. `supabase/migrations/20261219060000_recipe_filter_options.sql`
+12. `supabase/migrations/20261219070000_rls_initplan_kitchen_member.sql`
+13. `supabase/migrations/20261228010000_kitchen_preferences.sql`
 
 `kitchen_members` is seeded from current Auth users. A later Auth user on the shared project cannot read or write the kitchen until someone inserts that `user_id`. Do not put emails in that table.
 

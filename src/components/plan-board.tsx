@@ -16,7 +16,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { isIsoDate, longDate, type PlanView } from "@/domain/calendar";
+import { isIsoDate, longDate, weekdayName, type PlanView } from "@/domain/calendar";
 import {
   applyPlacements,
   dragSourceStyle,
@@ -35,7 +35,6 @@ import { SlotSheet } from "@/components/slot-sheet";
 import { useLocalToday } from "@/components/use-local-today";
 import { moveEntry, placeRecipe } from "@/server/actions";
 
-const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const dragHandleClass =
   "inline-flex h-11 min-w-11 items-center justify-center rounded-md border border-ink/20 px-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 
@@ -171,16 +170,20 @@ export function PlanBoard({
         </section>
         {view === "month" ? (
           <div className="hidden grid-cols-7 gap-1 text-center text-sm font-semibold sm:grid">
-            {WEEKDAY_LABELS.map((label) => (
-              <div key={label}>{label}</div>
+            {(weeks[0] ?? []).map((iso) => (
+              <div key={iso}>{weekdayName(iso).slice(0, 3)}</div>
             ))}
           </div>
         ) : null}
-        <div className="grid gap-3">
+        <div className="grid min-w-0 gap-3">
           {weeks.map((week) => (
             <div
               key={week.join("-")}
-              className={view === "month" ? "grid grid-cols-1 gap-2 sm:grid-cols-7 sm:gap-1" : "grid gap-3 lg:grid-cols-7"}
+              className={
+                view === "month"
+                  ? "grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-7 sm:gap-1"
+                  : "grid min-w-0 gap-3 lg:grid-cols-7"
+              }
             >
               {week.map((iso) => (
                 <DayColumn
@@ -223,9 +226,9 @@ function DayColumn({
   const day = Number(iso.slice(8, 10));
   return (
     <section
-      className={`min-w-0 rounded-lg border border-ink/10 bg-card/70 p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}
+      className={`min-w-0 max-w-full overflow-hidden rounded-lg border border-ink/10 bg-card/70 p-2 ${today ? "ring-2 ring-tomato" : ""} ${view === "month" && !inMonth ? "opacity-50" : ""}`}
     >
-      <h3 className={view === "week" ? "text-lg" : "text-sm"}>
+      <h3 className={`min-w-0 truncate ${view === "week" ? "text-lg" : "text-sm"}`}>
         {view === "week" ? longDate(iso) : `${longDate(iso).split(",")[0]} ${day}`}
       </h3>
       <MealSlot date={iso} mealType="lunch" entries={entries} onOpen={onOpen} compact={view === "month"} />
@@ -253,21 +256,24 @@ function MealSlot({
     .sort((a, b) => a.sortOrder - b.sortOrder);
   const label = mealType === "lunch" ? "Lunch" : "Dinner";
   return (
-    <div ref={droppable.setNodeRef} className={`mt-2 min-h-16 min-w-0 rounded-md p-1 ${droppable.isOver ? "bg-green/15" : "bg-paper"}`}>
-      <div className="mb-1 flex items-center justify-between gap-1">
-        <p className="text-xs font-semibold uppercase tracking-wide">{label}</p>
+    <div
+      ref={droppable.setNodeRef}
+      className={`mt-2 min-h-16 min-w-0 max-w-full overflow-hidden rounded-md p-1 ${droppable.isOver ? "bg-green/15" : "bg-paper"}`}
+    >
+      <div className="mb-1 flex min-w-0 flex-wrap items-center justify-between gap-1">
+        <p className="min-w-0 truncate text-xs font-semibold uppercase tracking-wide">{label}</p>
         <button
           type="button"
-          className="min-h-11 text-sm text-tomato underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+          className="min-h-11 max-w-full text-sm text-tomato underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
           aria-label={`Open ${longDate(date)} ${label}`}
           onClick={() => onOpen(date, mealType)}
         >
           {compact ? "Open" : `Open ${label}`}
         </button>
       </div>
-      <ul className="grid gap-1">
+      <ul className="grid min-w-0 max-w-full gap-1 overflow-hidden">
         {slotEntries.map((entry) => (
-          <li key={entry.id}>
+          <li key={entry.id} className="min-w-0 max-w-full overflow-hidden">
             <PlanChip entry={entry} onOpen={() => onOpen(date, mealType)} />
           </li>
         ))}
@@ -282,43 +288,53 @@ function PlanChip({ entry, onOpen }: { entry: MealEntry; onOpen: () => void }) {
     <div
       ref={draggable.setNodeRef}
       style={dragSourceStyle(draggable.isDragging)}
-      className="grid min-w-0 gap-1 rounded bg-card px-2 py-1 text-sm"
+      className="grid min-w-0 max-w-full gap-1 overflow-hidden rounded bg-card px-2 py-1 text-sm"
     >
-      <div className="flex items-start gap-2">
+      <button
+        type="button"
+        className={`${dragHandleClass} w-full max-w-full`}
+        aria-label={`Drag ${entry.title}`}
+        {...draggable.listeners}
+        {...draggable.attributes}
+      >
+        Drag
+      </button>
+      {entry.recipeId ? (
+        <Link
+          href={`/recipes/${entry.recipeId}`}
+          className="min-w-0 max-w-full whitespace-normal break-words text-left hover:text-tomato focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+        >
+          <PlanChipTitle title={entry.title} />
+        </Link>
+      ) : (
         <button
           type="button"
-          className={dragHandleClass}
-          aria-label={`Drag ${entry.title}`}
-          {...draggable.listeners}
-          {...draggable.attributes}
+          className="min-w-0 max-w-full whitespace-normal break-words text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
+          onClick={onOpen}
         >
-          Drag
+          <PlanChipTitle title={entry.title} />
         </button>
-        {entry.recipeId ? (
-          <Link
-            href={`/recipes/${entry.recipeId}`}
-            className="min-w-0 flex-1 text-left hover:text-tomato focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
-          >
-            {entry.title}
-          </Link>
-        ) : (
-          <button
-            type="button"
-            className="min-w-0 flex-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato"
-            onClick={onOpen}
-          >
-            {entry.title}
-          </button>
-        )}
-      </div>
+      )}
       {entry.id.startsWith("optimistic:") ? null : (
         <RemoveMealButton
           id={entry.id}
           title={entry.title}
-          className="justify-self-start text-xs text-tomato underline disabled:opacity-60"
+          className="max-w-full justify-self-start text-xs text-tomato underline disabled:opacity-60"
         />
       )}
     </div>
+  );
+}
+
+function PlanChipTitle({ title }: { title: string }) {
+  return title.split(/(\s+)/).map((part, index) =>
+    part.trim() === "" ? (
+      part
+    ) : (
+      <span key={`${index}-${part}`} className="inline-block max-w-full truncate align-bottom">
+        {part}
+      </span>
+    ),
   );
 }
 

@@ -6,7 +6,7 @@ import type { RecipeCard } from "@/domain/recipes";
 import { PlanBoard } from "@/components/plan-board";
 import { PlanBootstrap } from "@/components/plan-nav";
 import { SearchForm } from "@/components/search-form";
-import { listMeals, listRecipeFilterOptions, searchRecipeCards } from "@/server/queries";
+import { getWeekStartsOn, listMeals, listRecipeFilterOptions, searchRecipeCards } from "@/server/queries";
 import { KITCHEN_READ_ERROR } from "@/server/kitchen-error";
 
 const emptyChoices: SearchFilterChoices = { cuisines: [], mainIngredients: [] };
@@ -21,6 +21,7 @@ export default async function PlanPage({
   const anchor = anchorValue && isIsoDate(anchorValue) ? anchorValue : null;
   if (!anchor) return <PlanBootstrap />;
   const view = planView(first(params.view));
+  const weekStartsOn = await getWeekStartsOn();
   const filters = filtersFromSearchParams({
     q: params.q,
     c: params.c,
@@ -28,7 +29,7 @@ export default async function PlanPage({
     i: params.i,
     m: params.m,
   });
-  const weeks = view === "week" ? [weekDates(anchor)] : monthGrid(anchor);
+  const weeks = view === "week" ? [weekDates(anchor, weekStartsOn)] : monthGrid(anchor, weekStartsOn);
   const flat = weeks.flat();
   const start = flat[0];
   const end = flat[flat.length - 1];
@@ -57,7 +58,7 @@ export default async function PlanPage({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-4xl">Meal plan</h1>
-          <p>{rangeLabel(anchor, view)}</p>
+          <p>{rangeLabel(anchor, view, weekStartsOn)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link className={controlClass} href={planHref({ anchor: shiftAnchor(anchor, view, -1), view, filters })}>
