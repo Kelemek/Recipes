@@ -14,7 +14,9 @@ import { RecipeSummary } from "@/components/recipe-summary";
 import { ThemeSetting } from "@/components/theme-setting";
 import { ThemeSync } from "@/components/theme-sync";
 import { UpcomingMeals } from "@/components/upcoming-meals";
+import { WeekStartSetting } from "@/components/week-start-setting";
 import { applyThemeChoice } from "@/components/theme-storage";
+import { setWeekStartsOn } from "@/server/actions";
 
 const replace = vi.fn();
 const refresh = vi.fn();
@@ -34,6 +36,7 @@ vi.mock("next/image", () => ({
 
 vi.mock("@/server/actions", () => ({
   removeEntry: vi.fn(async () => ({ ok: true, change: { kind: "remove", id: "meal-1" } })),
+  setWeekStartsOn: vi.fn(async (value: string) => ({ ok: true, weekStartsOn: value })),
 }));
 
 beforeEach(() => {
@@ -155,6 +158,23 @@ describe("theme and upcoming meals", () => {
     await waitFor(() => {
       expect(document.querySelector('meta[name="theme-color"]')?.getAttribute("content")).toBe("#1e1a15");
     });
+  });
+
+  test("lets the cook save Sunday as the week start", async () => {
+    const user = userEvent.setup();
+    vi.mocked(setWeekStartsOn).mockResolvedValue({ ok: true, weekStartsOn: "sunday" });
+    render(<WeekStartSetting value="monday" />);
+    expect(screen.getByRole("radio", { name: "Monday" })).toHaveProperty("checked", true);
+    await user.click(screen.getByRole("radio", { name: "Sunday" }));
+    expect(setWeekStartsOn).toHaveBeenCalledWith("sunday");
+    expect(screen.getByRole("radio", { name: "Sunday" })).toHaveProperty("checked", true);
+    vi.mocked(setWeekStartsOn).mockResolvedValue({ ok: false, reason: "invalid" });
+    await user.click(screen.getByRole("radio", { name: "Monday" }));
+    expect(await screen.findByRole("status")).toHaveProperty(
+      "textContent",
+      "Could not save that week start.",
+    );
+    expect(screen.getByRole("radio", { name: "Sunday" })).toHaveProperty("checked", true);
   });
 
   test("hides meals before today and shows notes on upcoming ones", () => {

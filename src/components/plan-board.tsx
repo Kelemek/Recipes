@@ -16,7 +16,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { isIsoDate, longDate, type PlanView } from "@/domain/calendar";
+import { isIsoDate, longDate, weekdayName, type PlanView } from "@/domain/calendar";
 import {
   applyPlacements,
   dragSourceStyle,
@@ -35,7 +35,6 @@ import { SlotSheet } from "@/components/slot-sheet";
 import { useLocalToday } from "@/components/use-local-today";
 import { moveEntry, placeRecipe } from "@/server/actions";
 
-const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const dragHandleClass =
   "inline-flex h-11 min-w-11 items-center justify-center rounded-md border border-ink/20 px-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tomato";
 
@@ -171,8 +170,8 @@ export function PlanBoard({
         </section>
         {view === "month" ? (
           <div className="hidden grid-cols-7 gap-1 text-center text-sm font-semibold sm:grid">
-            {WEEKDAY_LABELS.map((label) => (
-              <div key={label}>{label}</div>
+            {(weeks[0] ?? []).map((iso) => (
+              <div key={iso}>{weekdayName(iso).slice(0, 3)}</div>
             ))}
           </div>
         ) : null}

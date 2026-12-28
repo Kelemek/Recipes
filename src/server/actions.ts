@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { isIsoDate } from "@/domain/calendar";
+import { isIsoDate, isWeekStartsOn, parseWeekStartsAck, type WeekStartsAck } from "@/domain/calendar";
 import {
   cleanGroceryName,
   cleanGroceryUpc,
@@ -126,6 +126,24 @@ export async function addRecipeToPlan(_previous: PlanResult | null, formData: Fo
   const mealType = formString(formData, "mealType");
   const notes = formString(formData, "notes");
   return placeRecipe({ recipeId, planDate, mealType, notes });
+}
+
+export async function setWeekStartsOn(value: string): Promise<WeekStartsAck> {
+  if ((await currentUserId()) === null) return { ok: false, reason: "missing" };
+  if (!isWeekStartsOn(value)) return { ok: false, reason: "invalid" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_week_starts_on", { p_week_starts_on: value });
+  if (error) kitchenWriteFailure("week start", error);
+  const parsed = parseWeekStartsAck(data);
+  if (!parsed) {
+    logKitchenError("week start", "unexpected preference response");
+    throw new Error(KITCHEN_WRITE_ERROR);
+  }
+  if (parsed.ok) {
+    revalidatePath("/settings");
+    revalidatePath("/plan");
+  }
+  return parsed;
 }
 
 export async function signOut(): Promise<void> {

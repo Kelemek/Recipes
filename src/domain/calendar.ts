@@ -1,6 +1,49 @@
 export type PlanView = "week" | "month";
 
+export const WEEK_START_CHOICES = [
+  { value: "monday", label: "Monday" },
+  { value: "sunday", label: "Sunday" },
+] as const;
+
+export type WeekStartsOn = (typeof WEEK_START_CHOICES)[number]["value"];
+
+export type WeekStartsAck =
+  | { ok: true; weekStartsOn: WeekStartsOn }
+  | { ok: false; reason: "missing" | "invalid" };
+
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+export function parseWeekStartsOn(value: unknown): WeekStartsOn {
+  return value === "sunday" ? "sunday" : "monday";
+}
+
+export function isWeekStartsOn(value: string): value is WeekStartsOn {
+  return value === "monday" || value === "sunday";
+}
+
+export function parseWeekStartsAck(value: unknown): WeekStartsAck | null {
+  const record = rpcRecord(value);
+  if (!record) return null;
+  if (record.ok === true && (record.week_starts_on === "monday" || record.week_starts_on === "sunday")) {
+    return { ok: true, weekStartsOn: record.week_starts_on };
+  }
+  if (record.ok === false && (record.reason === "missing" || record.reason === "invalid")) {
+    return { ok: false, reason: record.reason };
+  }
+  return null;
+}
+
+function rpcRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value === "string") {
+    try {
+      return rpcRecord(JSON.parse(value));
+    } catch {
+      return null;
+    }
+  }
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
 const MONTHS = [
   "January",
   "February",
@@ -43,19 +86,30 @@ export function isIsoDate(value: string): boolean {
   return parts(value) !== null;
 }
 
-export function weekDates(anchor: string): string[] {
+export function weekDates(anchor: string, weekStartsOn: WeekStartsOn = "monday"): string[] {
   const parsed = parts(anchor);
   if (!parsed) return [];
   const date = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day));
-  const weekday = date.getUTCDay();
-  const mondayOffset = weekday === 0 ? -6 : 1 - weekday;
-  date.setUTCDate(date.getUTCDate() + mondayOffset);
+  date.setUTCDate(date.getUTCDate() + weekStartOffset(date.getUTCDay(), weekStartsOn));
   const days: string[] = [];
   for (let index = 0; index < 7; index += 1) {
     days.push(formatUtc(date));
     date.setUTCDate(date.getUTCDate() + 1);
   }
   return days;
+}
+
+function weekStartOffset(weekday: number, weekStartsOn: WeekStartsOn): number {
+  switch (weekStartsOn) {
+    case "sunday":
+      return -weekday;
+    case "monday":
+      return weekday === 0 ? -6 : 1 - weekday;
+    default: {
+      const unreachable: never = weekStartsOn;
+      return unreachable;
+    }
+  }
 }
 
 export function shiftIsoDate(iso: string, days: number): string {
@@ -75,19 +129,19 @@ export function shiftMonth(iso: string, months: number): string {
   return formatUtc(date);
 }
 
-export function monthGrid(anchor: string): string[][] {
+export function monthGrid(anchor: string, weekStartsOn: WeekStartsOn = "monday"): string[][] {
   const parsed = parts(anchor);
   if (!parsed) return [];
   const firstOfMonth = formatUtc(new Date(Date.UTC(parsed.year, parsed.month - 1, 1)));
   const lastDay = new Date(Date.UTC(parsed.year, parsed.month, 0)).getUTCDate();
   const lastIso = formatUtc(new Date(Date.UTC(parsed.year, parsed.month - 1, lastDay)));
   const weeks: string[][] = [];
-  let monday = weekDates(firstOfMonth)[0];
-  while (monday && monday <= lastIso) {
-    const week = weekDates(monday);
+  let start = weekDates(firstOfMonth, weekStartsOn)[0];
+  while (start && start <= lastIso) {
+    const week = weekDates(start, weekStartsOn);
     if (week.length === 0) break;
     weeks.push(week);
-    monday = shiftIsoDate(monday, 7);
+    start = shiftIsoDate(start, 7);
   }
   return weeks;
 }
@@ -140,7 +194,7 @@ export function longDate(iso: string): string {
   return `${weekdayName(iso)}, ${month} ${parsed.day}`;
 }
 
-export function rangeLabel(anchor: string, view: PlanView): string {
+export function rangeLabel(anchor: string, view: PlanView, weekStartsOn: WeekStartsOn = "monday"): string {
   switch (view) {
     case "month": {
       const parsed = parts(anchor);
@@ -149,7 +203,7 @@ export function rangeLabel(anchor: string, view: PlanView): string {
       return `${month} ${parsed.year}`;
     }
     case "week": {
-      const week = weekDates(anchor);
+      const week = weekDates(anchor, weekStartsOn);
       const first = week[0];
       const last = week[6];
       if (!first || !last) return anchor;

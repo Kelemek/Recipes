@@ -16,6 +16,7 @@ import {
   renameGroceryItem,
   saveRestaurant,
   searchRecipes,
+  setWeekStartsOn,
   signOut,
   unholdGroceryItem,
   verifyLoginCode,
@@ -272,6 +273,24 @@ describe("grocery, restaurant, and login actions", () => {
     await expect(markRestaurantOrdered(PLACE_ID)).rejects.toThrow(KITCHEN_WRITE_ERROR);
     supabase.rpc.mockResolvedValueOnce({ data: { nope: true }, error: null });
     await expect(saveRestaurant(input)).rejects.toThrow(KITCHEN_WRITE_ERROR);
+  });
+
+  test("saves a week start for a signed-in cook and rejects a bad value", async () => {
+    supabase.rpc.mockResolvedValueOnce({ data: { ok: true, week_starts_on: "sunday" }, error: null });
+    expect(await setWeekStartsOn("sunday")).toEqual({ ok: true, weekStartsOn: "sunday" });
+    expect(supabase.rpc).toHaveBeenCalledWith("set_week_starts_on", { p_week_starts_on: "sunday" });
+    expect(revalidatePath).toHaveBeenCalledWith("/settings");
+    expect(revalidatePath).toHaveBeenCalledWith("/plan");
+    expect(await setWeekStartsOn("friday")).toEqual({ ok: false, reason: "invalid" });
+    session.currentUserId.mockResolvedValue(null);
+    expect(await setWeekStartsOn("monday")).toEqual({ ok: false, reason: "missing" });
+    session.currentUserId.mockResolvedValue("user-1");
+    supabase.rpc.mockResolvedValueOnce({ data: { ok: false, reason: "invalid" }, error: null });
+    expect(await setWeekStartsOn("monday")).toEqual({ ok: false, reason: "invalid" });
+    supabase.rpc.mockResolvedValueOnce({ data: null, error: { message: "db" } });
+    await expect(setWeekStartsOn("monday")).rejects.toThrow(KITCHEN_WRITE_ERROR);
+    supabase.rpc.mockResolvedValueOnce({ data: { nope: true }, error: null });
+    await expect(setWeekStartsOn("monday")).rejects.toThrow(KITCHEN_WRITE_ERROR);
   });
 
   test("verifies an invite-only login code and signs out", async () => {

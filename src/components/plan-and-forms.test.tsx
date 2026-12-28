@@ -136,6 +136,19 @@ describe("plan board and meal form", () => {
     );
     expect(screen.getByText("No recipes matched.")).toBeTruthy();
     expect(screen.getByText("Mon")).toBeTruthy();
+    rerender(
+      <PlanBoard
+        anchor="2026-12-18"
+        view="month"
+        weeks={[["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"]]}
+        entries={[]}
+        tray={[]}
+        searched
+        filters={filters}
+      />,
+    );
+    const sundayHeaders = screen.getByText("Sun").parentElement;
+    expect(sundayHeaders?.textContent?.startsWith("Sun")).toBe(true);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Open Friday, December 18 Dinner" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();

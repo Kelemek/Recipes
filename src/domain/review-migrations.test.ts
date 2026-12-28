@@ -64,4 +64,15 @@ describe("review migrations", () => {
     expect(text).not.toMatch(/portfolio/i);
     expect(text).not.toMatch(/@/);
   });
+
+  test("stores a per-user week start and writes it through an RPC", () => {
+    const text = sql("20261228010000_kitchen_preferences.sql");
+    expect(text).toMatch(/create table if not exists public\.kitchen_preferences/);
+    expect(text).toMatch(/week_starts_on in \('monday', 'sunday'\)/);
+    expect(text).toMatch(/user_id = \(select auth\.uid\(\)\)/);
+    expect(text).toMatch(/function public\.set_week_starts_on/);
+    expect(text).toMatch(/grant select on table public\.kitchen_preferences to authenticated/);
+    expect(text).not.toMatch(/grant insert on table public\.kitchen_preferences to authenticated/);
+    expect(text).not.toMatch(/@/);
+  });
 });

@@ -11,6 +11,7 @@ import {
   type SearchPlan,
 } from "@/domain/search";
 import { isUuid, parseRecipeCards, parseRecipeDetail, type RecipeCard, type RecipeDetail } from "@/domain/recipes";
+import { parseWeekStartsOn, type WeekStartsOn } from "@/domain/calendar";
 import { parseMealEntries, parseMealEntry, type MealEntry, type MealType } from "@/domain/meals";
 import {
   groceryHistoryFromRows,
@@ -407,6 +408,18 @@ export async function listGrocerySuggestions(): Promise<GrocerySuggestion[]> {
     .limit(400);
   if (error) kitchenReadFailure("grocery history", error);
   return grocerySuggestionsFromRows(groceryHistoryFromRows(data));
+}
+
+export async function getWeekStartsOn(): Promise<WeekStartsOn> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("kitchen_preferences").select("week_starts_on").maybeSingle();
+  if (error) kitchenReadFailure("week start", error);
+  if (data === null) return "monday";
+  if (typeof data !== "object" || Array.isArray(data) || !("week_starts_on" in data)) {
+    logKitchenError("week start", "unexpected preference row");
+    throw new Error(KITCHEN_READ_ERROR);
+  }
+  return parseWeekStartsOn(data.week_starts_on);
 }
 
 export async function listUpcomingMeals(recipeId: string, fromDate: string): Promise<MealEntry[]> {

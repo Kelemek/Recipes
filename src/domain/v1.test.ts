@@ -486,6 +486,21 @@ describe("calendar", () => {
     expect(grid.flat()).toContain("2026-12-31");
   });
 
+  test("starts the week on Sunday when that preference is set", () => {
+    expect(weekDates("2026-12-17", "sunday")).toEqual([
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+    ]);
+    const grid = monthGrid("2026-12-17", "sunday");
+    expect(grid[0]?.[0]).toBe("2026-11-29");
+    expect(grid.at(-1)?.at(-1)).toBe("2027-01-02");
+  });
+
   test("steps one UTC day back so a local today filter can keep tonight", () => {
     expect(utcIsoDateMinusOne(new Date("2026-12-19T02:00:00.000Z"))).toBe("2026-12-18");
   });

@@ -2,9 +2,12 @@ import { afterEach, describe, expect, test } from "vitest";
 import { isPublicPath, safeNextPath } from "@/domain/auth";
 import {
   isIsoDate,
+  isWeekStartsOn,
   localIsoDate,
   longDate,
   monthGrid,
+  parseWeekStartsAck,
+  parseWeekStartsOn,
   planView,
   rangeLabel,
   shiftAnchor,
@@ -53,8 +56,24 @@ describe("calendar gaps", () => {
     expect(longDate("2026-12-18")).toBe("Friday, December 18");
     expect(rangeLabel("2026-12-18", "month")).toBe("December 2026");
     expect(rangeLabel("2026-12-18", "week")).toBe("December 14, 2026 to December 20, 2026");
+    expect(rangeLabel("2026-12-18", "week", "sunday")).toBe("December 13, 2026 to December 19, 2026");
     expect(utcIsoDate(new Date("2026-12-18T23:00:00.000Z"))).toBe("2026-12-18");
     expect(localIsoDate(new Date(2026, 11, 18))).toBe("2026-12-18");
+  });
+
+  test("defaults an unset week start to Monday and reads a saved ack", () => {
+    expect(parseWeekStartsOn(undefined)).toBe("monday");
+    expect(parseWeekStartsOn("sunday")).toBe("sunday");
+    expect(parseWeekStartsOn("friday")).toBe("monday");
+    expect(isWeekStartsOn("monday")).toBe(true);
+    expect(isWeekStartsOn("sunday")).toBe(true);
+    expect(isWeekStartsOn("friday")).toBe(false);
+    expect(parseWeekStartsAck({ ok: true, week_starts_on: "sunday" })).toEqual({
+      ok: true,
+      weekStartsOn: "sunday",
+    });
+    expect(parseWeekStartsAck({ ok: false, reason: "invalid" })).toEqual({ ok: false, reason: "invalid" });
+    expect(parseWeekStartsAck({ ok: true, week_starts_on: "friday" })).toBeNull();
   });
 });
 

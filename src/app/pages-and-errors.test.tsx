@@ -38,6 +38,7 @@ const queries = vi.hoisted(() => ({
   listRestaurants: vi.fn(),
   getRestaurant: vi.fn(),
   listRestaurantCuisines: vi.fn(),
+  getWeekStartsOn: vi.fn(async (): Promise<"monday" | "sunday"> => "monday"),
 }));
 
 const redirect = vi.hoisted(() =>
@@ -88,6 +89,7 @@ vi.mock("@/server/actions", () => ({
   saveRestaurant: vi.fn(),
   deleteRestaurant: vi.fn(),
   markRestaurantOrdered: vi.fn(),
+  setWeekStartsOn: vi.fn(),
 }));
 
 afterEach(() => {
@@ -215,6 +217,11 @@ describe("kitchen pages", () => {
     expect(screen.getByRole("heading", { name: "Meal plan" })).toBeTruthy();
     expect(screen.getByText("December 14, 2026 to December 20, 2026")).toBeTruthy();
     cleanup();
+    queries.getWeekStartsOn.mockResolvedValueOnce("sunday");
+    render(await PlanPage({ searchParams: Promise.resolve({ anchor: "2026-12-18", view: "week" }) }));
+    expect(screen.getByText("December 13, 2026 to December 19, 2026")).toBeTruthy();
+    cleanup();
+    queries.getWeekStartsOn.mockResolvedValue("monday");
     queries.searchRecipeCards.mockRejectedValue(new Error("db"));
     queries.listRecipeFilterOptions.mockRejectedValue(new Error("db"));
     render(await PlanPage({ searchParams: Promise.resolve({ anchor: ["2026-12-18"], view: "month", q: "soup" }) }));
@@ -285,8 +292,9 @@ describe("kitchen pages", () => {
     expect(screen.getByRole("heading", { name: "Noodle House" })).toBeTruthy();
     cleanup();
 
-    render(<SettingsPage />);
+    render(await SettingsPage());
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Monday" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
   });
 });
