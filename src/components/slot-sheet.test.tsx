@@ -13,6 +13,13 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined }),
 }));
 
+vi.mock("next/image", () => ({
+  default: ({ src, alt }: { src: string; alt: string }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} />
+  ),
+}));
+
 vi.mock("@/server/actions", () => ({
   searchRecipes: (...args: unknown[]) => searchRecipes(...args),
   editEntry: vi.fn(),
@@ -152,6 +159,56 @@ describe("SlotSheet search", () => {
     await user.click(screen.getByRole("button", { name: "Remove" }));
     expect(removeEntry).toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "Open recipe" }).getAttribute("href")).toBe("/recipes/b");
+  });
+
+  test("stacks a recipe photo above the wrapping search result name", async () => {
+    const user = userEvent.setup();
+    const title = "Slow cooker chicken tortilla soup";
+    searchRecipes.mockResolvedValue([
+      {
+        id: "b",
+        title,
+        course: null,
+        photoPath: "/photos/soup.webp",
+        totalMinutes: null,
+        hasMushrooms: false,
+      },
+      { id: "c", title: "Chili", course: null, photoPath: null, totalMinutes: null, hasMushrooms: false },
+    ]);
+    render(
+      <SlotSheet
+        slot={{ planDate: "2026-12-18", mealType: "dinner" }}
+        entries={[]}
+        filters={filters}
+        onClose={() => undefined}
+      />,
+    );
+    await user.type(screen.getByLabelText("Find a recipe"), "s");
+    const soup = await screen.findByRole("button", { name: `Add ${title}` });
+    const chili = screen.getByRole("button", { name: "Add Chili" });
+    const photo = soup.querySelector("img");
+    const name = soup.querySelector("span.min-w-0");
+    expect(soup.className).toContain("min-h-11");
+    expect(soup.className).toContain("grid");
+    expect(soup.className).toContain("w-full");
+    expect(soup.className).toContain("overflow-hidden");
+    expect(photo?.getAttribute("src")).toBe("/photos/soup.webp");
+    expect(photo?.parentElement?.className).toContain("w-full");
+    expect(chili.querySelector(".h-28")?.className).toContain("w-full");
+    expect(name?.textContent).toBe(title);
+    expect(name?.className).toContain("whitespace-normal");
+    expect(name?.className).toContain("break-words");
+    expect(name?.className).not.toContain("line-clamp");
+    expect(photo && name ? photo.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING : 0).toBeTruthy();
+    const words = name?.querySelectorAll("span") ?? [];
+    expect(words.length).toBe(title.split(/\s+/).length);
+    for (const word of words) {
+      expect(word.className).toContain("max-w-full");
+      expect(word.className).toContain("truncate");
+    }
+    expect(chili.textContent).toContain("Chili");
+    expect(chili.textContent).toContain("C");
+    expect(chili.querySelector("img")).toBeNull();
   });
 
   test("shows a search failure", async () => {

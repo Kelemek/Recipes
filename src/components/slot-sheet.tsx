@@ -6,6 +6,7 @@ import { isIsoDate, longDate } from "@/domain/calendar";
 import { isMealType, planFailure, type MealEntry, type MealType, type PlanResult } from "@/domain/meals";
 import type { RecipeCard } from "@/domain/recipes";
 import type { SearchFilters } from "@/domain/search";
+import { RecipePhoto } from "@/components/recipe-photo";
 import { VoiceInputField } from "@/components/voice-input-field";
 import { blurActiveElement, closeDialogAfterBlur } from "@/lib/ios-viewport";
 import { editEntry, moveEntry, placeNote, placeRecipe, removeEntry, searchRecipes } from "@/server/actions";
@@ -165,7 +166,8 @@ function SheetBody({
           <li key={card.id}>
             <button
               type="button"
-              className="min-h-11 w-full rounded-md border border-ink/15 px-3 py-2 text-left hover:bg-lift disabled:opacity-60"
+              aria-label={`Add ${card.title}`}
+              className="grid min-h-11 w-full gap-2 overflow-hidden rounded-md border border-ink/15 p-0 text-left hover:bg-lift disabled:opacity-60"
               disabled={pending}
               onClick={() => {
                 void run(() =>
@@ -175,7 +177,17 @@ function SheetBody({
                 });
               }}
             >
-              Add {card.title}
+              <span className="block w-full overflow-hidden">
+                <RecipePhoto
+                  title={card.title}
+                  photoPath={card.photoPath}
+                  className="h-28 w-full"
+                  sizes="(max-width: 640px) 90vw, 28rem"
+                />
+              </span>
+              <span className="min-w-0 max-w-full px-3 pb-2 whitespace-normal break-words">
+                <SlotResultTitle title={card.title} />
+              </span>
             </button>
           </li>
         ))}
@@ -314,6 +326,18 @@ function EntryEditor({
         ) : null}
       </div>
     </form>
+  );
+}
+
+function SlotResultTitle({ title }: { title: string }) {
+  return title.split(/(\s+)/).map((part, index) =>
+    part.trim() === "" ? (
+      part
+    ) : (
+      <span key={`${index}-${part}`} className="inline-block max-w-full truncate align-bottom">
+        {part}
+      </span>
+    ),
   );
 }
 
