@@ -2,7 +2,7 @@
 
 Family recipe search and drag-and-drop meal planner at `https://recipes.romans8.net`.
 
-- **Stack:** Next.js (App Router, TypeScript, Tailwind CSS) + Supabase (`Recipe/Resume/Portfolio`, ref `jlfafedgfvkkbwcxfkdh`) + Vercel (`recipes.romans8.net`). Node 24 or newer.
+- **Stack:** Next.js (App Router, TypeScript, Tailwind CSS) + Supabase (`Recipe/Resume/Portfolio`, ref `jlfafedgfvkkbwcxfkdh`) + Vercel (`recipes.romans8.net`). Node 26 or newer.
 - **Auth:** Invite-only Supabase Auth. Sign in with the 6-digit email code. The server writes the session cookie as httpOnly for 400 days, and each visit renews it. There is no password, password reset, or signup screen. Kitchen access also requires a row in `public.kitchen_members`. **Settings** holds the theme, the week start, and sign out. Desktop shows it in the top nav. The phone has no top header; Settings is the last bottom tab. Theme is System, Paper, or Night. System follows the device. Paper and Night stay in this browser. Week starts on Monday or Sunday and is saved per signed-in cook. A cook with no saved choice gets Monday.
 - **Data:** `public.recipes` (read-only in the app), `public.meal_plan_entries` (Lunch and Dinner), `public.grocery_lists` / `public.grocery_list_items` (one shared grocery list), `public.restaurants` / `public.restaurant_orders` (shared usual orders), `public.kitchen_members` (who may use this kitchen on the shared Auth project), and `public.kitchen_preferences` (per-user week start), plus recipe photos in public Supabase Storage bucket `recipe-photos` proxied at `/photos/:path*`.
 
